@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library and stock browser</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#18181b}a:hover{color:#52525b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #fafafa; font-family: Inter, system-ui, sans-serif; color: #09090b">
+  <nav aria-label="Main" style="flex: 1 1 200px; box-sizing: border-box; padding: 24px 16px; background: #ffffff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-weight: 800; font-size: 15px; letter-spacing: 0.02em; line-height: 1.2; padding: 0 12px 20px">VIDEO GENERATOR 3000</div>
+    <a href="Main.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Generate</a>
+    <a href="Library.dc.html" style="padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-weight: 600; font-size: 14px; text-decoration: none">Library</a>
+    <a href="Captions.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Caption styles</a>
+    <a href="Results.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Posts</a>
+    <a href="Calendar.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Calendar</a>
+    <a href="Dashboard.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Dashboard</a>
+    <a href="Settings.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Settings</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em">Library</h1>
+      <div role="tablist" aria-label="Library view" style="display: inline-flex; background: #f4f4f5; border-radius: 8px; padding: 3px; gap: 3px">
+        <button type="button" role="tab" aria-selected="{{ libSel }}" onClick="{{ pickLib }}" style="{{ libTab }}">My clips</button>
+        <button type="button" role="tab" aria-selected="{{ stockSel }}" onClick="{{ pickStock }}" style="{{ stockTab }}">Stock browser</button>
+      </div>
+    </div>
+    <sc-if value="{{ onStock }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <section aria-label="Stock search" style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+            <label style="flex: 1 1 260px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+              <input aria-label="Search stock clips" value="neon city night" style="flex: 1; border: 0; outline: none; font: inherit; font-size: 15px; background: transparent">
+            </label>
+            <label style="display: inline-flex; gap: 6px; align-items: center; font-size: 13px; height: 44px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff"><input type="checkbox" checked style="width: 16px; height: 16px; accent-color: #18181b">Pexels</label>
+            <label style="display: inline-flex; gap: 6px; align-items: center; font-size: 13px; height: 44px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff"><input type="checkbox" checked style="width: 16px; height: 16px; accent-color: #18181b">Pixabay</label>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+            <span style="font-size: 13px; color: #52525b">Shape</span>
+            <div role="group" aria-label="Clip shape" style="display: inline-flex; border: 1px solid #e4e4e7; border-radius: 8px; padding: 3px; gap: 3px; background: #ffffff">
+              <sc-for list="{{ ratios }}" as="r" hint-placeholder-count="4">
+                <button type="button" onClick="{{ r.pick }}" aria-pressed="{{ r.pressed }}" style="{{ r.style }}">{{ r.label }}</button>
+              </sc-for>
+            </div>
+            <span style="font-size: 12px; color: #52525b">Any shape works: kept clips are resized to 1080 × 1920.</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; align-items: start">
+            <sc-for list="{{ results }}" as="r" hint-placeholder-count="8">
+              <button type="button" onClick="{{ r.open }}" aria-label="{{ r.label }}" style="{{ r.frame }}">
+                <span style="position: absolute; top: 8px; left: 8px; font-size: 11px; font-weight: 600; color: #ffffff; background: rgba(0,0,0,0.5); padding: 2px 6px; border-radius: 4px">{{ r.source }}</span>
+                <span style="position: absolute; top: 8px; right: 8px; font-size: 11px; color: #ffffff; background: rgba(0,0,0,0.5); padding: 2px 6px; border-radius: 4px">{{ r.ratioLabel }}</span>
+                <span style="position: absolute; bottom: 8px; right: 8px; font-size: 11px; color: #ffffff; background: rgba(0,0,0,0.5); padding: 2px 6px; border-radius: 4px">{{ r.dur }}</span>
+                <sc-if value="{{ r.tagged }}" hint-placeholder-val="{{ false }}">
+                  <span style="position: absolute; bottom: 8px; left: 8px; font-size: 11px; font-weight: 600; color: #14532d; background: #dcfce7; padding: 2px 6px; border-radius: 4px">✓ In library</span>
+                </sc-if>
+              </button>
+            </sc-for>
+          </div>
+          <p style="margin: 0; font-size: 12px; color: #52525b">Videos by <a href="https://www.pexels.com">Pexels</a> and <a href="https://pixabay.com">Pixabay</a>. Nothing is downloaded until you tag it.</p>
+        </section>
+        <aside aria-label="Tag clip" style="flex: 1 1 300px; min-width: 0; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+          <span style="font-size: 12px; color: #52525b">{{ openSource }} · {{ openRes }} → saved as <strong style="color: #09090b">1080 × 1920</strong> · {{ openDur }}</span>
+          <div style="{{ outFrame }}">
+            <div style="{{ innerFrame }}"></div>
+            <button type="button" aria-label="Play preview with song part" style="position: absolute; width: 56px; height: 56px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.9); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#18181b" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button>
+          </div>
+          <span style="font-size: 12px; color: #52525b">Plays with Chorus 1 from [Song title 1] over it</span>
+          <sc-if value="{{ needsFit }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <span style="font-size: 13px; font-weight: 600">Fit to vertical</span>
+              <div role="group" aria-label="Fit to vertical" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+                <button type="button" onClick="{{ pickCrop }}" aria-pressed="{{ cropPressed }}" style="{{ cropStyle }}">Crop to fill</button>
+                <button type="button" onClick="{{ pickBlur }}" aria-pressed="{{ blurPressed }}" style="{{ blurStyle }}">Fit + blurred edges</button>
+              </div>
+              <span style="font-size: 12px; color: #52525b">{{ fitHint }}</span>
+            </div>
+          </sc-if>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 13px; font-weight: 600">Moods</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <sc-for list="{{ moodChips }}" as="m" hint-placeholder-count="4">
+                <button type="button" onClick="{{ m.pick }}" aria-pressed="{{ m.pressed }}" style="{{ m.style }}">{{ m.label }}</button>
+              </sc-for>
+              <label style="display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px dashed #a1a1aa; border-radius: 999px; font-size: 13px; color: #52525b">+ <input placeholder="New mood" aria-label="New mood" style="border: 0; outline: none; width: 80px; font: inherit; font-size: 13px; background: transparent"></label>
+            </div>
+          </div>
+          <button type="button" onClick="{{ tagIt }}" style="height: 44px; border-radius: 8px; border: 0; background: #18181b; color: #fafafa; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ tagLabel }}</button>
+        </aside>
+      </div>
+    </sc-if>
+    <sc-if value="{{ onLib }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+          <span style="font-size: 13px; color: #52525b">Filter by mood</span>
+          <sc-for list="{{ libMoods }}" as="m" hint-placeholder-count="4">
+            <span style="font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7; background: #ffffff">{{ m.label }} <span style="color: #52525b">{{ m.count }}</span></span>
+          </sc-for>
+          <label style="margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer">Upload clips<input type="file" accept="video/*" multiple style="display: none"></label>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px">
+          <sc-for list="{{ libClips }}" as="c" hint-placeholder-count="10">
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <div style="{{ c.frame }}"></div>
+              <span style="font-size: 12px; color: #52525b">{{ c.tags }} · {{ c.origin }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <p style="margin: 0; font-size: 12px; color: #52525b">Every clip in the library is stored at 1080 × 1920. Your own clips also arrive from the watched folder on your PC and get the same fit choice.</p>
+      </div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { view: 'stock', open: 3, tagged: { 1: true }, moods: { Dark: true }, ratio: 'any', fit: 'crop' };
+  }
+  renderVals() {
+    const st = this.state;
+    const defs = [
+      ['#1e293b', 'Pexels', '0:12', 'v', 1080, 1920], ['#3b2f4a', 'Pixabay', '0:18', 'h', 1920, 1080], ['#123c4a', 'Pexels', '0:09', 'h', 3840, 2160], ['#4a2b2b', 'Pexels', '0:22', 'v', 1080, 1920],
+      ['#2b3a2b', 'Pixabay', '0:15', 's', 1080, 1080], ['#3a3a52', 'Pexels', '0:11', 'h', 1920, 1080], ['#4a3b1e', 'Pixabay', '0:27', 'v', 2160, 3840], ['#22304a', 'Pexels', '0:14', 'h', 2560, 1440]
+    ];
+    const ratioName = { v: 'Vertical', h: 'Horizontal', s: 'Square' };
+    const results = defs.map((d, i) => ({ d, id: i + 1 })).filter((x) => st.ratio === 'any' || x.d[3] === st.ratio).map((x) => {
+      const d = x.d, id = x.id;
+      return {
+        source: d[1], dur: d[2], tagged: !!st.tagged[id], ratioLabel: ratioName[d[3]], label: 'Preview ' + ratioName[d[3]].toLowerCase() + ' clip ' + id + ' from ' + d[1],
+        open: () => this.setState({ open: id }),
+        frame: 'position: relative; aspect-ratio: ' + d[4] + ' / ' + d[5] + '; border-radius: 10px; cursor: pointer; padding: 0; background: ' + d[0] + '; ' + (st.open === id ? 'border: 3px solid #2563eb;' : 'border: 0;')
+      };
+    });
+    const seg = (on) => 'height: 30px; padding: 0 12px; border-radius: 6px; border: 0; font: inherit; font-size: 13px; cursor: pointer; ' + (on ? 'background: #18181b; color: #fafafa; font-weight: 600;' : 'background: transparent; color: #3f3f46;');
+    const ratioDefs = [['any', 'Any'], ['v', 'Vertical'], ['s', 'Square'], ['h', 'Horizontal']];
+    const ratios = ratioDefs.map((r) => ({ label: r[1], pressed: st.ratio === r[0] ? 'true' : 'false', style: seg(st.ratio === r[0]), pick: () => this.setState({ ratio: r[0] }) }));
+    const cur = defs[st.open - 1];
+    const vertical = cur[3] === 'v';
+    const blur = st.fit === 'blur' && !vertical;
+    const opt = (on) => 'min-height: 40px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; ' + (on ? 'border: 2px solid #18181b; background: #ffffff; font-weight: 600;' : 'border: 1px solid #e4e4e7; background: #ffffff;');
+    const chip = (on) => 'height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ' + (on ? 'border: 0; background: #18181b; color: #fafafa;' : 'border: 1px solid #e4e4e7; background: #ffffff; color: #09090b;');
+    const moodChips = ['Dark', 'Energetic', 'Dreamy', 'Calm'].map((m) => ({
+      label: m, pressed: st.moods[m] ? 'true' : 'false', style: chip(!!st.moods[m]),
+      pick: () => { const n = { ...st.moods }; n[m] = !n[m]; this.setState({ moods: n }); }
+    }));
+    const chosen = Object.keys(st.moods).filter((k) => st.moods[k]);
+    const isTagged = !!st.tagged[st.open];
+    const tab = (on) => 'height: 34px; padding: 0 14px; border-radius: 6px; border: 0; font: inherit; font-size: 14px; cursor: pointer; ' + (on ? 'background: #ffffff; color: #09090b; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.1);' : 'background: transparent; color: #3f3f46;');
+    const onStock = st.view === 'stock';
+    const libColors = ['#1e293b', '#2f4858', '#5b3a29', '#33415c', '#4a2c55', '#1f4e4a', '#5a2f3a', '#3d3d29', '#28385e', '#45322a'];
+    const libTags = ['Dark', 'Dark, Calm', 'Energetic', 'Dreamy', 'Dark', 'Calm', 'Energetic', 'Dreamy, Calm', 'Dark', 'Calm'];
+    const libClips = libColors.map((c, i) => ({
+      frame: 'aspect-ratio: 9 / 16; border-radius: 10px; background: ' + c + ';',
+      tags: libTags[i], origin: i % 3 === 0 ? 'Pexels' : 'Your clip'
+    }));
+    return {
+      onStock, onLib: !onStock,
+      libSel: onStock ? 'false' : 'true', stockSel: onStock ? 'true' : 'false',
+      libTab: tab(!onStock), stockTab: tab(onStock),
+      pickLib: () => this.setState({ view: 'lib' }), pickStock: () => this.setState({ view: 'stock' }),
+      ratios, results,
+      outFrame: 'position: relative; aspect-ratio: 9 / 16; align-self: center; width: 100%; max-width: 236px; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: ' + (blur ? '#71717a' : cur[0]) + ';',
+      innerFrame: blur ? 'width: 100%; aspect-ratio: ' + cur[4] + ' / ' + cur[5] + '; background: ' + cur[0] + '; box-shadow: 0 0 24px 12px rgba(0,0,0,0.25);' : 'display: none;',
+      openSource: cur[1], openDur: cur[2], openRes: cur[4] + ' × ' + cur[5],
+      needsFit: !vertical,
+      pickCrop: () => this.setState({ fit: 'crop' }), pickBlur: () => this.setState({ fit: 'blur' }),
+      cropPressed: st.fit === 'crop' ? 'true' : 'false', blurPressed: st.fit === 'blur' ? 'true' : 'false',
+      cropStyle: opt(st.fit === 'crop'), blurStyle: opt(st.fit === 'blur'),
+      fitHint: st.fit === 'crop' ? 'Fills the screen and cuts off the sides. Drag the preview to choose what stays in frame.' : 'Shows the whole shot, with a blurred copy filling the top and bottom.',
+      moodChips,
+      tagLabel: isTagged ? '✓ In library' : (chosen.length ? 'Tag and download (' + chosen.join(', ') + ')' : 'Pick a mood to keep it'),
+      tagIt: () => { if (!chosen.length) return; const t = { ...st.tagged }; t[st.open] = true; this.setState({ tagged: t }); },
+      libMoods: [{ label: 'Dark', count: 24 }, { label: 'Energetic', count: 12 }, { label: 'Dreamy', count: 9 }, { label: 'Calm', count: 14 }],
+      libClips
+    };
+  }
+}
+</script>
+</body>
+</html>

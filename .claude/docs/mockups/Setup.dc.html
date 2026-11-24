@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mood, batch size and look</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=TikTok+Sans:wght@700&amp;family=Bebas+Neue&amp;family=Rubik+Mono+One&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#18181b}a:hover{color:#52525b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #fafafa; font-family: Inter, system-ui, sans-serif; color: #09090b">
+  <nav aria-label="Main" style="flex: 1 1 200px; box-sizing: border-box; padding: 24px 16px; background: #ffffff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-weight: 800; font-size: 15px; letter-spacing: 0.02em; line-height: 1.2; padding: 0 12px 20px">VIDEO GENERATOR 3000</div>
+    <a href="Main.dc.html" style="padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-weight: 600; font-size: 14px; text-decoration: none">Generate</a>
+    <a href="Library.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Library</a>
+    <a href="Captions.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Caption styles</a>
+    <a href="Results.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Posts</a>
+    <a href="Calendar.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Calendar</a>
+    <a href="Dashboard.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Dashboard</a>
+    <a href="Settings.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Settings</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px">
+    <div style="max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+      <ol aria-label="Steps" style="display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; font-size: 13px">
+        <li style="padding: 6px 12px; border-radius: 999px; background: #f4f4f5; color: #3f3f46">✓ Song</li>
+        <li style="padding: 6px 12px; border-radius: 999px; background: #f4f4f5; color: #3f3f46">✓ Part</li>
+        <li aria-current="step" style="padding: 6px 12px; border-radius: 999px; background: #18181b; color: #fafafa; font-weight: 600">3 Mood and look</li>
+        <li style="padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7; color: #52525b">4 Build</li>
+      </ol>
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+          <section style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <h2 style="margin: 0; font-size: 16px; font-weight: 600">Moods</h2>
+              <span style="font-size: 13px; color: #52525b">Pick one or more. Clips with any of these moods can be used.</span>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+              <sc-for list="{{ moods }}" as="m" hint-placeholder-count="4">
+                <button type="button" onClick="{{ m.pick }}" aria-pressed="{{ m.pressed }}" style="{{ m.style }}">{{ m.label }} <span style="opacity: 0.75; font-weight: 500">{{ m.count }}</span></button>
+              </sc-for>
+              <label style="display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px dashed #a1a1aa; border-radius: 999px; font-size: 13px; color: #52525b">+
+                <input placeholder="New mood" aria-label="New mood" style="border: 0; outline: none; width: 90px; font: inherit; font-size: 13px; background: transparent">
+              </label>
+            </div>
+            <div style="{{ footageStyle }}">{{ footageText }}</div>
+          </section>
+          <section style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 600">Mode</h2>
+            <div role="group" aria-label="Mode" style="display: inline-flex; align-self: flex-start; border: 1px solid #e4e4e7; border-radius: 8px; padding: 3px; gap: 3px">
+              <button type="button" onClick="{{ pickBatch }}" style="{{ batchTab }}">Batch of videos</button>
+              <button type="button" onClick="{{ pickSingle }}" style="{{ singleTab }}">Single video</button>
+            </div>
+            <sc-if value="{{ isBatch }}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+                <span style="font-size: 14px; color: #3f3f46">How many videos?</span>
+                <div role="group" aria-label="Batch size" style="display: inline-flex; gap: 6px">
+                  <sc-for list="{{ sizes }}" as="z" hint-placeholder-count="4">
+                    <button type="button" onClick="{{ z.pick }}" aria-pressed="{{ z.pressed }}" style="{{ z.style }}">{{ z.n }}</button>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ isSingle }}" hint-placeholder-val="{{ false }}">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px">
+                <button type="button" onClick="{{ pickAuto }}" style="{{ autoStyle }}"><strong style="font-size: 14px">Auto</strong><span style="font-size: 13px; color: #52525b">The app picks clips and style from your choices.</span></button>
+                <button type="button" onClick="{{ pickStep }}" style="{{ stepStyle }}"><strong style="font-size: 14px">Step by step</strong><span style="font-size: 13px; color: #52525b">Choose clips, then caption style, then preview.</span></button>
+              </div>
+            </sc-if>
+          </section>
+          <section style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+              <div style="display: flex; flex-direction: column; gap: 2px">
+                <h2 style="margin: 0; font-size: 16px; font-weight: 600">Caption styles</h2>
+                <span style="font-size: 13px; color: #52525b">{{ stylesHint }}</span>
+              </div>
+              <a href="Captions.dc.html" style="font-size: 13px; font-weight: 600">Edit styles</a>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px">
+              <sc-for list="{{ styles }}" as="s" hint-placeholder-count="4">
+                <button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.pressed }}" style="{{ s.card }}">
+                  <span style="display: flex; align-items: center; justify-content: center; height: 110px; border-radius: 8px; background: #27272a; padding: 8px; box-sizing: border-box; text-align: center">
+                    <span style="{{ s.sample }}">city <span style="{{ s.emph }}">lights</span></span>
+                  </span>
+                  <span style="font-size: 13px; font-weight: 600">{{ s.name }}</span>
+                </button>
+              </sc-for>
+            </div>
+          </section>
+          <section style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <h2 style="margin: 0; font-size: 16px; font-weight: 600">Cut pacing</h2>
+              <span style="font-size: 13px; color: #52525b">How often the footage changes on the beat.</span>
+            </div>
+            <div role="group" aria-label="Cut pacing" style="display: inline-flex; border: 1px solid #e4e4e7; border-radius: 8px; padding: 3px; gap: 3px">
+              <sc-for list="{{ pacings }}" as="p" hint-placeholder-count="3">
+                <button type="button" onClick="{{ p.pick }}" style="{{ p.style }}">{{ p.label }}</button>
+              </sc-for>
+            </div>
+          </section>
+        </div>
+        <aside aria-label="Summary" style="flex: 1 1 280px; min-width: 0; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <span style="align-self: flex-start; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #dbeafe; color: #1e3a8a">Loaded from your last build of this song</span>
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Summary</h2>
+          <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 14px">
+            <dt style="color: #52525b">Song</dt><dd style="margin: 0">[Song title 1]</dd>
+            <dt style="color: #52525b">Part</dt><dd style="margin: 0">Chorus 1 · 58.3 s</dd>
+            <dt style="color: #52525b">Moods</dt><dd style="margin: 0">{{ moodList }}</dd>
+            <dt style="color: #52525b">Output</dt><dd style="margin: 0">{{ outputText }}</dd>
+            <dt style="color: #52525b">Styles</dt><dd style="margin: 0">{{ styleList }}</dd>
+            <dt style="color: #52525b">Pacing</dt><dd style="margin: 0">{{ pacingLabel }}</dd>
+          </dl>
+          <button type="button" style="height: 40px; border-radius: 8px; border: 1px solid #e4e4e7; background: #ffffff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Save as recipe</button>
+          <a href="Results.dc.html" style="display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 8px; background: #18181b; color: #fafafa; font-weight: 600; font-size: 15px; text-decoration: none">{{ buildLabel }}</a>
+          <a href="Cut.dc.html" style="font-size: 13px; text-align: center">Back to the part</a>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { moods: { Dark: true, Calm: true }, mode: 'batch', size: 10, single: 'auto', styles: { pop: true, poster: true }, pacing: 'smart' };
+  }
+  renderVals() {
+    const st = this.state;
+    const counts = { Dark: 24, Energetic: 12, Dreamy: 9, Calm: 14 };
+    const chip = (on) => 'height: 36px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ' + (on ? 'border: 2px solid #18181b; background: #18181b; color: #fafafa;' : 'border: 1px solid #e4e4e7; background: #ffffff; color: #09090b;');
+    const moods = Object.keys(counts).map((k) => ({
+      label: k, count: counts[k], pressed: st.moods[k] ? 'true' : 'false', style: chip(!!st.moods[k]),
+      pick: () => { const n = { ...st.moods }; n[k] = !n[k]; this.setState({ moods: n }); }
+    }));
+    const chosen = Object.keys(counts).filter((k) => st.moods[k]);
+    const matches = chosen.reduce((a, k) => a + counts[k], 0);
+    const needed = { steady: 12, smart: 16, energy: 24 }[st.pacing];
+    const enough = matches >= needed;
+    const seg = (on) => 'height: 34px; padding: 0 14px; border-radius: 6px; border: 0; font: inherit; font-size: 14px; cursor: pointer; ' + (on ? 'background: #18181b; color: #fafafa; font-weight: 600;' : 'background: transparent; color: #3f3f46;');
+    const sizes = [5, 10, 15, 20].map((n) => ({
+      n, pressed: st.size === n ? 'true' : 'false', pick: () => this.setState({ size: n }),
+      style: 'width: 52px; height: 40px; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; ' + (st.size === n ? 'border: 2px solid #18181b; background: #18181b; color: #fafafa;' : 'border: 1px solid #e4e4e7; background: #ffffff; color: #09090b;')
+    }));
+    const option = (on) => 'display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px; border-radius: 10px; background: #ffffff; font: inherit; color: inherit; cursor: pointer; ' + (on ? 'border: 2px solid #18181b;' : 'border: 1px solid #e4e4e7;');
+    const styleDefs = [
+      { id: 'pop', name: 'Bold pop', sample: "font-family: 'TikTok Sans', Inter, sans-serif; font-weight: 700; font-size: 20px; color: #ffffff; text-shadow: 0 2px 6px rgba(0,0,0,0.6);", emph: 'color: #facc15; font-size: 26px;' },
+      { id: 'clean', name: 'Clean white', sample: 'font-family: Inter, sans-serif; font-weight: 600; font-size: 18px; color: #ffffff;', emph: 'font-weight: 800; font-size: 22px;' },
+      { id: 'poster', name: 'Poster', sample: "font-family: 'Bebas Neue', sans-serif; font-size: 30px; color: #ffffff; text-transform: uppercase; letter-spacing: 0.04em;", emph: 'color: #f87171; font-size: 38px;' },
+      { id: 'mono', name: 'Mono outline', sample: "font-family: 'Rubik Mono One', monospace; font-size: 14px; color: #fafafa; -webkit-text-stroke: 0.5px #000000;", emph: 'color: #a7f3d0; font-size: 18px;' }
+    ];
+    const isBatch = st.mode === 'batch';
+    const styles = styleDefs.map((s) => {
+      const on = !!st.styles[s.id];
+      return {
+        ...s, pressed: on ? 'true' : 'false',
+        card: 'display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 10px; background: #ffffff; font: inherit; color: inherit; cursor: pointer; text-align: left; ' + (on ? 'border: 2px solid #18181b;' : 'border: 1px solid #e4e4e7;'),
+        pick: () => { const n = isBatch ? { ...st.styles } : {}; n[s.id] = isBatch ? !on : true; this.setState({ styles: n }); }
+      };
+    });
+    const pacingDefs = [['steady', 'Steady'], ['smart', 'Smart'], ['energy', 'Energy']];
+    const pacings = pacingDefs.map((p) => ({ label: p[1], style: seg(st.pacing === p[0]), pick: () => this.setState({ pacing: p[0] }) }));
+    const styleNames = styleDefs.filter((s) => st.styles[s.id]).map((s) => s.name);
+    return {
+      moods,
+      footageStyle: 'font-size: 13px; padding: 10px 12px; border-radius: 8px; ' + (enough ? 'background: #f0fdf4; color: #14532d;' : 'background: #fef2f2; color: #7f1d1d;'),
+      footageText: enough ? matches + ' clips match. One video needs about ' + needed + ', so there is enough footage.' : 'Only ' + matches + ' clips match, one video needs about ' + needed + '. Open the stock browser to add more.',
+      isBatch, isSingle: !isBatch,
+      pickBatch: () => this.setState({ mode: 'batch' }),
+      pickSingle: () => this.setState({ mode: 'single' }),
+      batchTab: seg(isBatch), singleTab: seg(!isBatch),
+      sizes,
+      pickAuto: () => this.setState({ single: 'auto' }),
+      pickStep: () => this.setState({ single: 'step' }),
+      autoStyle: option(st.single === 'auto'), stepStyle: option(st.single === 'step'),
+      styles,
+      stylesHint: isBatch ? 'A batch shuffles between every style you select.' : 'A single video uses one style.',
+      pacings,
+      moodList: chosen.length ? chosen.join(', ') : 'None yet',
+      outputText: isBatch ? 'Batch of ' + st.size + ' videos' : 'Single video, ' + (st.single === 'auto' ? 'auto' : 'step by step'),
+      styleList: styleNames.length ? styleNames.join(', ') : 'None yet',
+      pacingLabel: { steady: 'Steady', smart: 'Smart', energy: 'Energy' }[st.pacing],
+      buildLabel: isBatch ? 'Build ' + st.size + ' videos' : 'Build the video'
+    };
+  }
+}
+</script>
+</body>
+</html>

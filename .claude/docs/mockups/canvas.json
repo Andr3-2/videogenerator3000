@@ -1,0 +1,130 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Calendar.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "title": "9 · Calendar: what posts where, by month",
+      "w": 1360,
+      "x": 5760,
+      "y": 1420
+    },
+    "Captions.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "4 · Caption designer with platform preview",
+      "w": 1360,
+      "x": 0,
+      "y": 1420
+    },
+    "Cut.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "2 · Cut the part, mark emphasis words",
+      "w": 1360,
+      "x": 1440,
+      "y": 0
+    },
+    "Dashboard.dc.html": {
+      "expand": "fill",
+      "h": 1400,
+      "is_interactive": true,
+      "title": "8 · Dashboard: numbers per video and platform",
+      "w": 1360,
+      "x": 4320,
+      "y": 1420
+    },
+    "Library.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "6 · Stock browser: search, preview, tag to keep",
+      "w": 1360,
+      "x": 2880,
+      "y": 1420
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "title": "1 · Start: song and mode",
+      "w": 1360,
+      "x": 0,
+      "y": 0
+    },
+    "Results.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "is_interactive": true,
+      "title": "5 · Results wall, platforms and posting",
+      "w": 1360,
+      "x": 1440,
+      "y": 1420
+    },
+    "Settings.dc.html": {
+      "expand": "fill",
+      "h": 1300,
+      "is_interactive": true,
+      "title": "7 · Settings: connect Buffer, stock keys, folders, moods",
+      "w": 1360,
+      "x": 4320,
+      "y": 0
+    },
+    "Setup.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "title": "3 · Mood, batch size and look",
+      "w": 1360,
+      "x": 2880,
+      "y": 0
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-24T15:45:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "flow",
+    "tools"
+  ],
+  "notes": {
+    "flow": {
+      "kind": "title1",
+      "maxW": 4240,
+      "text": "Make a video: song, part, setup",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tools": {
+      "kind": "title1",
+      "maxW": 4240,
+      "text": "Design captions, review and post, build the library",
+      "w": 240,
+      "x": 0,
+      "y": 1120
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Cut.dc.html",
+    "Setup.dc.html",
+    "Captions.dc.html",
+    "Results.dc.html",
+    "Library.dc.html",
+    "Settings.dc.html",
+    "Dashboard.dc.html",
+    "Calendar.dc.html"
+  ],
+  "pages": [],
+  "title": "Music video studio mockups"
+}

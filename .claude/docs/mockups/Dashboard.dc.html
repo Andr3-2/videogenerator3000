@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard: numbers per video and platform</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#18181b}a:hover{color:#52525b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #fafafa; font-family: Inter, system-ui, sans-serif; color: #09090b">
+  <nav aria-label="Main" style="flex: 1 1 200px; box-sizing: border-box; padding: 24px 16px; background: #ffffff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-weight: 800; font-size: 15px; letter-spacing: 0.02em; line-height: 1.2; padding: 0 12px 20px">VIDEO GENERATOR 3000</div>
+    <a href="Main.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Generate</a>
+    <a href="Library.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Library</a>
+    <a href="Captions.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Caption styles</a>
+    <a href="Results.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Posts</a>
+    <a href="Calendar.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Calendar</a>
+    <a href="Dashboard.dc.html" style="padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-weight: 600; font-size: 14px; text-decoration: none">Dashboard</a>
+    <a href="Settings.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Settings</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px">
+    <div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em">Dashboard</h1>
+          <span style="font-size: 13px; color: #52525b">From Buffer, saved daily on your PC · last update today 06:00 · sample numbers</span>
+        </div>
+        <div role="group" aria-label="Period" style="display: inline-flex; border: 1px solid #e4e4e7; border-radius: 8px; padding: 3px; gap: 3px; background: #ffffff">
+          <sc-for list="{{ periods }}" as="p" hint-placeholder-count="3">
+            <button type="button" onClick="{{ p.pick }}" aria-pressed="{{ p.pressed }}" style="{{ p.style }}">{{ p.label }}</button>
+          </sc-for>
+        </div>
+      </div>
+
+      <section aria-label="Totals" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+        <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="5">
+          <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 13px; color: #52525b">{{ k.label }}</span>
+            <span style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">{{ k.value }}</span>
+            <span style="font-size: 12px; color: #52525b">{{ k.split }}</span>
+          </div>
+        </sc-for>
+      </section>
+
+      <section aria-label="Platforms" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px">
+        <sc-for list="{{ platformCards }}" as="c" hint-placeholder-count="3">
+          <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+              <h2 style="margin: 0; font-size: 15px; font-weight: 600">{{ c.name }}</h2>
+              <span style="font-size: 12px; color: #52525b">{{ c.posts }} posts</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+              <sc-for list="{{ c.metrics }}" as="m" hint-placeholder-count="6">
+                <div style="display: flex; flex-direction: column; gap: 2px">
+                  <span style="font-size: 11px; color: #52525b">{{ m.label }}</span>
+                  <span style="font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums">{{ m.value }}</span>
+                </div>
+              </sc-for>
+            </div>
+            <div aria-hidden="true" style="display: flex; align-items: flex-end; gap: 6px; height: 56px; border-bottom: 1px solid #e4e4e7">
+              <sc-for list="{{ c.bars }}" as="b" hint-placeholder-count="4">
+                <span style="{{ b.style }}"></span>
+              </sc-for>
+            </div>
+            <span style="font-size: 11px; color: #52525b">{{ c.audienceNote }} per week, last 4 weeks</span>
+          </div>
+        </sc-for>
+      </section>
+
+      <section aria-label="Videos" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Per video</h2>
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+            <span style="font-size: 13px; color: #52525b">Sort by</span>
+            <div role="group" aria-label="Sort videos" style="display: inline-flex; border: 1px solid #e4e4e7; border-radius: 8px; padding: 3px; gap: 3px">
+              <sc-for list="{{ sorts }}" as="s" hint-placeholder-count="3">
+                <button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.pressed }}" style="{{ s.style }}">{{ s.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+        <div style="overflow-x: auto">
+          <div role="table" aria-label="Numbers per video" style="min-width: 820px; font-size: 13px; display: flex; flex-direction: column">
+            <div role="row" style="display: grid; grid-template-columns: minmax(240px, 2.4fr) repeat(6, minmax(76px, 1fr)) 84px; color: #52525b; font-weight: 600; border-bottom: 1px solid #e4e4e7">
+              <span role="columnheader" style="padding: 8px">Video</span>
+              <span role="columnheader" style="padding: 8px; text-align: right">Instagram reach</span>
+              <span role="columnheader" style="padding: 8px; text-align: right">TikTok reach</span>
+              <span role="columnheader" style="padding: 8px; text-align: right">YouTube views</span>
+              <span role="columnheader" style="padding: 8px; text-align: right">Likes</span>
+              <span role="columnheader" style="padding: 8px; text-align: right">Comments</span>
+              <span role="columnheader" style="padding: 8px; text-align: right">Shares</span>
+              <span role="columnheader" style="padding: 8px"></span>
+            </div>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+              <div style="display: flex; flex-direction: column; border-bottom: 1px solid #f4f4f5">
+                <div role="row" style="display: grid; grid-template-columns: minmax(240px, 2.4fr) repeat(6, minmax(76px, 1fr)) 84px; align-items: center">
+                  <div role="cell" style="padding: 8px; display: flex; gap: 10px; align-items: center">
+                    <span style="{{ r.thumb }}"></span>
+                    <div style="display: flex; flex-direction: column; gap: 2px">
+                      <span style="font-weight: 600">{{ r.title }}</span>
+                      <span style="font-size: 12px; color: #52525b">{{ r.meta }}</span>
+                      <sc-if value="{{ r.syncing }}" hint-placeholder-val="{{ false }}">
+                        <span style="align-self: flex-start; font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #fef3c7; color: #78350f">Posted today, numbers still syncing</span>
+                      </sc-if>
+                    </div>
+                  </div>
+                  <span role="cell" style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums">{{ r.ig }}</span>
+                  <span role="cell" style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums">{{ r.tt }}</span>
+                  <span role="cell" style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums">{{ r.yt }}</span>
+                  <span role="cell" style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums">{{ r.likes }}</span>
+                  <span role="cell" style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums">{{ r.comments }}</span>
+                  <span role="cell" style="padding: 8px; text-align: right; font-variant-numeric: tabular-nums">{{ r.shares }}</span>
+                  <span role="cell" style="padding: 8px; text-align: right"><button type="button" onClick="{{ r.toggle }}" aria-expanded="{{ r.open }}" style="height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid #e4e4e7; background: #ffffff; font: inherit; font-size: 12px; cursor: pointer">{{ r.toggleLabel }}</button></span>
+                </div>
+                <sc-if value="{{ r.isOpen }}" hint-placeholder-val="{{ false }}">
+                  <div style="background: #fafafa; padding: 12px 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px">
+                    <sc-for list="{{ r.detail }}" as="d" hint-placeholder-count="3">
+                      <div style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px">
+                        <div style="display: flex; justify-content: space-between; gap: 8px"><strong style="font-size: 13px">{{ d.name }}</strong><a href="https://buffer.com" style="font-size: 12px">Open in Buffer</a></div>
+                        <span style="font-size: 12px; color: #3f3f46; line-height: 1.6">{{ d.line }}</span>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <p style="margin: 0; font-size: 12px; color: #52525b; line-height: 1.5">Audience is reach on Instagram and TikTok and views on YouTube, because that is what each platform reports through Buffer. "—" means the video was not posted there. Saves and follows exist for Instagram only and show in the details.</p>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { period: '30', sort: 'audience', open: 2 }; }
+  renderVals() {
+    const st = this.state;
+    const fmt = (n) => n == null ? '—' : n >= 10000 ? (n / 1000).toFixed(1) + 'k' : n.toLocaleString('en-US');
+    const seg = (on) => 'height: 32px; padding: 0 12px; border-radius: 6px; border: 0; font: inherit; font-size: 13px; cursor: pointer; ' + (on ? 'background: #18181b; color: #fafafa; font-weight: 600;' : 'background: transparent; color: #3f3f46;');
+    const periods = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['all', 'All time']].map((p) => ({ label: p[1], pressed: st.period === p[0] ? 'true' : 'false', style: seg(st.period === p[0]), pick: () => this.setState({ period: p[0] }) }));
+    const vids = [
+      { id: 1, title: 'Chorus 1 · #2', meta: '[Song title 1] · Bold pop · posted 23 Nov', color: '#5b3a29', ig: 4210, tt: 12800, yt: 2950, likes: 1630, comments: 88, shares: 140, saves: 96, follows: 21, syncing: false },
+      { id: 2, title: 'Chorus 1 · #5', meta: '[Song title 1] · Poster · posted 21 Nov', color: '#1f4e4a', ig: 6880, tt: 21400, yt: 4120, likes: 2870, comments: 152, shares: 310, saves: 188, follows: 47, syncing: false },
+      { id: 3, title: 'Verse 2 · single', meta: '[Song title 2] · Clean white · posted 19 Nov', color: '#33415c', ig: null, tt: 9300, yt: 1880, likes: 940, comments: 41, shares: 77, saves: null, follows: null, syncing: false },
+      { id: 4, title: 'Chorus 1 · #7', meta: '[Song title 1] · Bold pop · posted 17 Nov', color: '#3d3d29', ig: 3120, tt: 7650, yt: null, likes: 1010, comments: 37, shares: 64, saves: 52, follows: 9, syncing: false },
+      { id: 5, title: 'Verse 2 · #3', meta: '[Song title 2] · Poster · posted 14 Nov', color: '#4a2c55', ig: 2480, tt: 5900, yt: 1410, likes: 760, comments: 29, shares: 45, saves: 33, follows: 6, syncing: false },
+      { id: 6, title: 'Chorus 1 · #9', meta: '[Song title 1] · Bold pop · posted today', color: '#28385e', ig: 0, tt: 0, yt: null, likes: 0, comments: 0, shares: 0, saves: 0, follows: 0, syncing: true }
+    ];
+    const aud = (v) => (v.ig || 0) + (v.tt || 0) + (v.yt || 0);
+    const key = { audience: aud, likes: (v) => v.likes, recent: (v) => -v.id };
+    const sorted = vids.slice().sort((a, b) => key[st.sort](b) - key[st.sort](a));
+    const sorts = [['audience', 'Audience'], ['likes', 'Likes'], ['recent', 'Newest']].map((s) => ({ label: s[1], pressed: st.sort === s[0] ? 'true' : 'false', style: seg(st.sort === s[0]), pick: () => this.setState({ sort: s[0] }) }));
+    const rows = sorted.map((v) => {
+      const isOpen = st.open === v.id;
+      const detail = [];
+      if (v.ig != null) detail.push({ name: 'Instagram Reels', line: 'Reach ' + fmt(v.ig) + ' · likes ' + fmt(Math.round(v.likes * 0.3)) + ' · comments ' + fmt(Math.round(v.comments * 0.3)) + ' · shares ' + fmt(Math.round(v.shares * 0.3)) + ' · saves ' + fmt(v.saves) + ' · follows ' + fmt(v.follows) });
+      if (v.tt != null) detail.push({ name: 'TikTok', line: 'Reach ' + fmt(v.tt) + ' · likes ' + fmt(Math.round(v.likes * 0.55)) + ' · comments ' + fmt(Math.round(v.comments * 0.55)) + ' · shares ' + fmt(Math.round(v.shares * 0.6)) });
+      if (v.yt != null) detail.push({ name: 'YouTube Shorts', line: 'Views ' + fmt(v.yt) + ' · likes ' + fmt(Math.round(v.likes * 0.15)) + ' · comments ' + fmt(Math.round(v.comments * 0.15)) });
+      return {
+        title: v.title, meta: v.meta, syncing: v.syncing,
+        thumb: 'width: 28px; height: 50px; border-radius: 4px; flex: none; background: ' + v.color + ';',
+        ig: fmt(v.ig), tt: fmt(v.tt), yt: fmt(v.yt), likes: fmt(v.likes), comments: fmt(v.comments), shares: fmt(v.shares),
+        isOpen, open: isOpen ? 'true' : 'false', toggleLabel: isOpen ? 'Hide' : 'Details',
+        toggle: () => this.setState({ open: isOpen ? 0 : v.id }),
+        detail
+      };
+    });
+    const sum = (f) => vids.reduce((a, v) => a + (f(v) || 0), 0);
+    const igA = sum((v) => v.ig), ttA = sum((v) => v.tt), ytA = sum((v) => v.yt);
+    const kpis = [
+      { label: 'Audience', value: fmt(igA + ttA + ytA), split: 'IG ' + fmt(igA) + ' · TikTok ' + fmt(ttA) + ' · YT ' + fmt(ytA) },
+      { label: 'Likes', value: fmt(sum((v) => v.likes)), split: 'All platforms' },
+      { label: 'Comments', value: fmt(sum((v) => v.comments)), split: 'All platforms' },
+      { label: 'Shares', value: fmt(sum((v) => v.shares)), split: 'Instagram and TikTok' },
+      { label: 'Videos posted', value: String(vids.length), split: '11 posts across 3 platforms' }
+    ];
+    const bar = (h, c) => ({ style: 'flex: 1; border-radius: 4px 4px 0 0; height: ' + h + '%; background: ' + c + ';' });
+    const platformCards = [
+      { name: 'Instagram Reels', posts: 5, audienceNote: 'Reach', metrics: [{ label: 'Reach', value: fmt(igA) }, { label: 'Impressions', value: '24.1k' }, { label: 'Likes', value: '1,880' }, { label: 'Comments', value: '104' }, { label: 'Saves', value: '369' }, { label: 'Follows', value: '83' }], bars: [bar(40, '#c4b5fd'), bar(55, '#c4b5fd'), bar(70, '#c4b5fd'), bar(90, '#7c3aed')] },
+      { name: 'TikTok', posts: 6, audienceNote: 'Reach', metrics: [{ label: 'Reach', value: fmt(ttA) }, { label: 'Likes', value: '4,000' }, { label: 'Comments', value: '190' }, { label: 'Shares', value: '380' }], bars: [bar(35, '#99f6e4'), bar(60, '#99f6e4'), bar(75, '#99f6e4'), bar(100, '#0d9488')] },
+      { name: 'YouTube Shorts', posts: 4, audienceNote: 'Views', metrics: [{ label: 'Views', value: fmt(ytA) }, { label: 'Likes', value: '1,080' }, { label: 'Comments', value: '52' }], bars: [bar(30, '#fecaca'), bar(45, '#fecaca'), bar(50, '#fecaca'), bar(65, '#dc2626')] }
+    ];
+    return { periods, kpis, platformCards, sorts, rows };
+  }
+}
+</script>
+</body>
+</html>

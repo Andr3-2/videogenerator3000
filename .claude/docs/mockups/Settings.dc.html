@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings and connections</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#18181b}a:hover{color:#52525b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #fafafa; font-family: Inter, system-ui, sans-serif; color: #09090b">
+  <nav aria-label="Main" style="flex: 1 1 200px; box-sizing: border-box; padding: 24px 16px; background: #ffffff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-weight: 800; font-size: 15px; letter-spacing: 0.02em; line-height: 1.2; padding: 0 12px 20px">VIDEO GENERATOR 3000</div>
+    <a href="Main.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Generate</a>
+    <a href="Library.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Library</a>
+    <a href="Captions.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Caption styles</a>
+    <a href="Results.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Posts</a>
+    <a href="Calendar.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Calendar</a>
+    <a href="Dashboard.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Dashboard</a>
+    <a href="Settings.dc.html" style="padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-weight: 600; font-size: 14px; text-decoration: none">Settings</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px">
+    <div style="max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em">Settings</h1>
+        <p style="margin: 0; font-size: 14px; color: #52525b">Connect your accounts once. Keys are stored only on your PC.</p>
+      </div>
+
+      <section aria-label="Buffer" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center">
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 600">Posting: Buffer</h2>
+            <span style="font-size: 13px; color: #52525b">Your social accounts are connected inside Buffer. The app posts through Buffer's API.</span>
+          </div>
+          <span style="{{ bufferBadge }}">{{ bufferStatus }}</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+          <label style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Buffer API key
+            <input type="password" value="{{ bufferKey }}" aria-describedby="buffer-key-help" style="height: 40px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 400">
+          </label>
+          <button type="button" onClick="{{ testBuffer }}" style="height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #e4e4e7; background: #ffffff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Test connection</button>
+        </div>
+        <span id="buffer-key-help" style="font-size: 12px; color: #52525b">Create a personal key in Buffer's developer settings. The free plan includes one key.</span>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 13px; font-weight: 600">Channels found in Buffer</span>
+          <sc-for list="{{ channels }}" as="c" hint-placeholder-count="3">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 8px">
+              <div style="display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 14px; font-weight: 600">{{ c.name }}</span>
+                <span style="font-size: 12px; color: #52525b">{{ c.account }} · {{ c.type }}</span>
+              </div>
+              <div style="display: flex; gap: 10px; align-items: center">
+                <span style="{{ c.badge }}">{{ c.status }}</span>
+                <label style="display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: #52525b"><input type="checkbox" checked="{{ c.useByDefault }}" style="width: 16px; height: 16px; accent-color: #18181b">On by default</label>
+              </div>
+            </div>
+          </sc-for>
+          <a href="https://buffer.com" style="font-size: 13px; font-weight: 600">Add or reconnect channels in Buffer</a>
+        </div>
+      </section>
+
+      <section aria-label="Stock footage" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Stock footage</h2>
+          <span style="font-size: 13px; color: #52525b">Free keys from each site power the stock browser.</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Pexels API key
+            <input type="password" value="pexels-key-saved" style="height: 40px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 400">
+            <span style="font-size: 12px; font-weight: 400; color: #14532d">✓ Working · 200 searches per hour</span>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Pixabay API key
+            <input type="password" placeholder="Paste your Pixabay key" style="height: 40px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 400">
+            <span style="font-size: 12px; font-weight: 400; color: #52525b">Not set: Pixabay results are hidden</span>
+          </label>
+        </div>
+      </section>
+
+      <section aria-label="Folders" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Folders on this PC</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Watched folder for your own clips
+            <input value="[your clips folder]" style="height: 40px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 400">
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Where finished MP4s are saved
+            <input value="[your exports folder]" style="height: 40px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 400">
+          </label>
+        </div>
+      </section>
+
+      <section aria-label="Moods" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Moods</h2>
+          <span style="font-size: 13px; color: #52525b">Rename, merge or delete moods. New ones are created when you tag a clip.</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <span style="font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7">Dark · 24</span>
+          <span style="font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7">Energetic · 12</span>
+          <span style="font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7">Dreamy · 9</span>
+          <span style="font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7">Calm · 14</span>
+        </div>
+      </section>
+
+      <div style="display: flex; justify-content: flex-end">
+        <button type="button" style="height: 44px; padding: 0 20px; border-radius: 8px; border: 0; background: #18181b; color: #fafafa; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Save settings</button>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tested: true }; }
+  renderVals() {
+    const ok = this.state.tested;
+    const badge = (good) => 'font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; ' + (good ? 'background: #dcfce7; color: #14532d;' : 'background: #f4f4f5; color: #3f3f46;');
+    const channels = [
+      { name: 'Instagram Reels', account: '@[your handle]', type: 'Creator account', status: 'Connected', badge: badge(true), useByDefault: true },
+      { name: 'YouTube Shorts', account: '[your channel]', type: 'YouTube channel', status: 'Connected', badge: badge(true), useByDefault: true },
+      { name: 'TikTok', account: '@[your handle]', type: 'Business profile', status: 'Connected', badge: badge(true), useByDefault: true }
+    ];
+    return {
+      bufferKey: 'buffer-key-saved',
+      bufferStatus: ok ? 'Connected · 3 channels' : 'Not tested',
+      bufferBadge: badge(ok),
+      testBuffer: () => this.setState({ tested: true }),
+      channels
+    };
+  }
+}
+</script>
+</body>
+</html>

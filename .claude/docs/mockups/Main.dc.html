@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Start: song and mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#18181b}a:hover{color:#52525b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #fafafa; font-family: Inter, system-ui, sans-serif; color: #09090b">
+  <nav aria-label="Main" style="flex: 1 1 200px; box-sizing: border-box; padding: 24px 16px; background: #ffffff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-weight: 800; font-size: 15px; letter-spacing: 0.02em; line-height: 1.2; padding: 0 12px 20px">VIDEO GENERATOR 3000</div>
+    <a href="Main.dc.html" style="padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-weight: 600; font-size: 14px; text-decoration: none">Generate</a>
+    <a href="Library.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Library</a>
+    <a href="Captions.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Caption styles</a>
+    <a href="Results.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Posts</a>
+    <a href="Calendar.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Calendar</a>
+    <a href="Dashboard.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Dashboard</a>
+    <a href="Settings.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Settings</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 40px 32px">
+    <div style="max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px">
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center">
+        <div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 320px; min-width: 0">
+          <h1 style="margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em">New video</h1>
+        </div>
+      </div>
+      <section style="display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Song</h2>
+          <label style="flex: 0 1 320px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #ffffff">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input type="search" aria-label="Search songs" placeholder="Search songs" value="{{ q }}" onInput="{{ setQuery }}" style="flex: 1; min-width: 0; border: 0; outline: none; font: inherit; font-size: 14px; background: transparent">
+          </label>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px">
+          <sc-for list="{{ songs }}" as="s" hint-placeholder-count="3">
+            <button type="button" onClick="{{ s.pick }}" style="{{ s.cardStyle }}">
+              <span style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+                <span style="font-weight: 600; font-size: 15px">{{ s.title }}</span>
+                <span style="font-size: 13px; color: #52525b">{{ s.len }}</span>
+              </span>
+              <span style="{{ s.badgeStyle }}">{{ s.status }}</span>
+              <span style="font-size: 13px; color: #52525b; line-height: 1.45">{{ s.last }}</span>
+            </button>
+          </sc-for>
+          <label style="display: flex; flex-direction: column; gap: 6px; justify-content: center; align-items: center; min-height: 140px; border: 1.5px dashed #a1a1aa; border-radius: 10px; background: #ffffff; cursor: pointer; padding: 16px; text-align: center">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#18181b" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"></path></svg>
+            <span style="font-weight: 600; font-size: 14px">Upload song</span>
+            <span style="font-size: 12px; color: #52525b">MP3, WAV, FLAC or M4A</span>
+            <input type="file" accept="audio/*" style="display: none">
+          </label>
+        </div>
+      </section>
+      <div style="display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap">
+        <a href="Cut.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 8px; background: #18181b; color: #fafafa; font-weight: 600; font-size: 14px; text-decoration: none">Continue: cut the part</a>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { song: 1, mode: 'batch' }; }
+  renderVals() {
+    const base = 'display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 18px; border-radius: 10px; background: #ffffff; cursor: pointer; font: inherit; color: inherit; min-height: 140px; box-sizing: border-box; ';
+    const data = [
+      { id: 1, title: '[Song title 1]', len: '3:24', status: 'Analysed', ready: true, last: 'Last build: Chorus 1 · Dark, Calm · Batch of 10' },
+      { id: 2, title: '[Song title 2]', len: '2:58', status: 'Analysed', ready: true, last: 'Last build: Verse 2 · Energetic · Single video' },
+      { id: 3, title: '[Song title 3]', len: '3:41', status: 'Analysing · 60%', ready: false, last: 'Timing words and finding beats' }
+    ];
+    const q = (this.state.q || '').trim().toLowerCase();
+    const songs = data.filter((s) => !q || s.title.toLowerCase().includes(q) || s.last.toLowerCase().includes(q)).map((s) => ({
+      ...s,
+      pick: () => this.setState({ song: s.id }),
+      cardStyle: base + (this.state.song === s.id ? 'border: 2px solid #18181b;' : 'border: 1px solid #e4e4e7;'),
+      badgeStyle: 'align-self: flex-start; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; ' + (s.ready ? 'background: #dcfce7; color: #14532d;' : 'background: #fef3c7; color: #78350f;')
+    }));
+    const seg = (on) => 'display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 7px; border: 0; font: inherit; font-size: 14px; cursor: pointer; ' + (on ? 'background: #18181b; color: #fafafa; font-weight: 600;' : 'background: transparent; color: #3f3f46;');
+    return {
+      q: this.state.q || '',
+      setQuery: (e) => this.setState({ q: e.target.value }),
+      songs,
+      pickBatch: () => this.setState({ mode: 'batch' }),
+      pickSingle: () => this.setState({ mode: 'single' }),
+      batchStyle: seg(this.state.mode === 'batch'),
+      singleStyle: seg(this.state.mode === 'single'),
+      batchPressed: this.state.mode === 'batch' ? 'true' : 'false',
+      singlePressed: this.state.mode === 'single' ? 'true' : 'false'
+    };
+  }
+}
+</script>
+</body>
+</html>

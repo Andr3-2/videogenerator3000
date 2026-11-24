@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Caption designer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=TikTok+Sans:wght@700&amp;family=Bebas+Neue&amp;family=Rubik+Mono+One&amp;family=Archivo+Narrow:wght@600&amp;family=Instrument+Serif&amp;family=DM+Sans:wght@500;700&amp;family=Schibsted+Grotesk:wght@700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#18181b}a:hover{color:#52525b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #fafafa; font-family: Inter, system-ui, sans-serif; color: #09090b">
+  <nav aria-label="Main" style="flex: 1 1 200px; box-sizing: border-box; padding: 24px 16px; background: #ffffff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-weight: 800; font-size: 15px; letter-spacing: 0.02em; line-height: 1.2; padding: 0 12px 20px">VIDEO GENERATOR 3000</div>
+    <a href="Main.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Generate</a>
+    <a href="Library.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Library</a>
+    <a href="Captions.dc.html" style="padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-weight: 600; font-size: 14px; text-decoration: none">Caption styles</a>
+    <a href="Results.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Posts</a>
+    <a href="Calendar.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Calendar</a>
+    <a href="Dashboard.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Dashboard</a>
+    <a href="Settings.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Settings</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+    <section aria-label="Style settings" style="flex: 1 1 320px; max-width: 380px; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box">
+      <div style="display: flex; gap: 8px; align-items: center">
+        <label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #52525b">Caption style
+          <select style="height: 40px; padding: 0 10px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 600; color: #09090b; background: #ffffff"><option>Bold pop</option><option>Clean white</option><option>Poster</option><option>Mono outline</option></select>
+        </label>
+        <button type="button" aria-label="New caption style" style="align-self: flex-end; width: 40px; height: 40px; border-radius: 8px; border: 1px solid #e4e4e7; background: #ffffff; font-size: 20px; cursor: pointer">+</button>
+      </div>
+      <div role="tablist" aria-label="Settings" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #f4f4f5; border-radius: 8px; padding: 3px; gap: 3px">
+        <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+          <button type="button" role="tab" aria-selected="{{ t.sel }}" onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button>
+        </sc-for>
+      </div>
+      <sc-if value="{{ onFont }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #52525b">FACE</span>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+              <sc-for list="{{ faces }}" as="f" hint-placeholder-count="8">
+                <button type="button" onClick="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="{{ f.style }}">{{ f.label }}</button>
+              </sc-for>
+            </div>
+            <label style="font-size: 12px; color: #52525b; display: flex; gap: 6px; align-items: center">or <span style="text-decoration: underline; color: #18181b; font-weight: 600; cursor: pointer">upload your own font</span><input type="file" accept=".ttf,.otf,.woff,.woff2" style="display: none"></label>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #52525b">SIZE AND SPACING</span>
+            <label style="display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; font-size: 13px">Size<input type="range" min="18" max="56" value="{{ size }}" onInput="{{ setSize }}" style="accent-color: #18181b"><span style="text-align: right; color: #52525b">{{ size }}px</span></label>
+            <label style="display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; font-size: 13px">Letters<input type="range" min="-5" max="20" value="0" style="accent-color: #18181b"><span style="text-align: right; color: #52525b">0.00em</span></label>
+            <label style="display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; font-size: 13px">Lines<input type="range" min="80" max="160" value="110" style="accent-color: #18181b"><span style="text-align: right; color: #52525b">1.10</span></label>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #52525b">COLOUR</span>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+              <span style="font-size: 13px; width: 70px">Fill</span>
+              <sc-for list="{{ fills }}" as="c" hint-placeholder-count="6">
+                <button type="button" aria-label="{{ c.name }}" onClick="{{ c.pick }}" style="{{ c.style }}"></button>
+              </sc-for>
+            </div>
+            <label style="display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; font-size: 13px">Outline<input type="range" min="0" max="6" value="{{ outline }}" onInput="{{ setOutline }}" style="accent-color: #18181b"><span style="text-align: right; color: #52525b">{{ outlineLabel }}</span></label>
+            <label style="display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; font-size: 13px">Shadow<input type="range" min="0" max="10" value="{{ shadow }}" onInput="{{ setShadow }}" style="accent-color: #18181b"><span style="text-align: right; color: #52525b">{{ shadowLabel }}</span></label>
+            <label style="display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; font-size: 13px">Glow<input type="range" min="0" max="10" value="0" style="accent-color: #18181b"><span style="text-align: right; color: #52525b">Off</span></label>
+          </div>
+        </div>
+      </sc-if>
+      <sc-if value="{{ onEmph }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <p style="margin: 0; font-size: 13px; color: #52525b; line-height: 1.5">Emphasis words are the ones you clicked in the lyrics. This style decides how they look.</p>
+          <label style="display: grid; grid-template-columns: 70px 1fr 48px; gap: 8px; align-items: center; font-size: 13px">Size<input type="range" min="10" max="20" value="{{ emphSizeRaw }}" onInput="{{ setEmphSize }}" style="accent-color: #18181b"><span style="text-align: right; color: #52525b">{{ emphSizeLabel }}</span></label>
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+            <span style="font-size: 13px; width: 70px">Colour</span>
+            <sc-for list="{{ emphColors }}" as="c" hint-placeholder-count="5">
+              <button type="button" aria-label="{{ c.name }}" onClick="{{ c.pick }}" style="{{ c.style }}"></button>
+            </sc-for>
+          </div>
+          <label style="display: flex; justify-content: space-between; align-items: center; font-size: 13px">Pop animation when sung
+            <input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #18181b">
+          </label>
+        </div>
+      </sc-if>
+      <sc-if value="{{ onMotion }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <sc-for list="{{ motionGroups }}" as="g" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #52525b">{{ g.title }}</span>
+              <div style="{{ g.gridStyle }}">
+                <sc-for list="{{ g.options }}" as="o" hint-placeholder-count="3">
+                  <button type="button" onClick="{{ o.pick }}" aria-pressed="{{ o.pressed }}" style="{{ o.style }}">{{ o.label }}</button>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+          <p style="margin: 0; font-size: 12px; color: #52525b; line-height: 1.5">Timing comes from the song's word timings, so the motion follows the singing.</p>
+        </div>
+      </sc-if>
+      <button type="button" style="height: 40px; border-radius: 8px; border: 0; background: #18181b; color: #fafafa; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Save style</button>
+    </section>
+    <section aria-label="Preview" style="flex: 999 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 16px; align-items: center">
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 999px; padding: 6px 10px">
+        <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #52525b; padding-left: 6px">PREVIEW AS</span>
+        <div role="group" aria-label="Platform overlay" style="display: inline-flex; gap: 4px">
+          <sc-for list="{{ overlays }}" as="o" hint-placeholder-count="3">
+            <button type="button" onClick="{{ o.pick }}" aria-pressed="{{ o.pressed }}" style="{{ o.style }}">{{ o.label }}</button>
+          </sc-for>
+        </div>
+        <label style="display: inline-flex; gap: 6px; align-items: center; font-size: 13px; padding-right: 6px"><input type="checkbox" checked="{{ safe }}" onChange="{{ toggleSafe }}" style="width: 16px; height: 16px; accent-color: #dc2626">Safe zones</label>
+      </div>
+      <div style="position: relative; width: 330px; height: 586px; border-radius: 24px; overflow: hidden; background: #3b3355; box-shadow: 0 1px 2px rgba(0,0,0,0.08); flex: none">
+        <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; color: rgba(255,255,255,0.75)">Footage preview</span>
+        <sc-if value="{{ safe }}" hint-placeholder-val="{{ true }}">
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 9%; background: rgba(220,38,38,0.22)"></div>
+          <div aria-hidden="true" style="{{ zoneRight }}"></div>
+          <div aria-hidden="true" style="{{ zoneBottom }}"></div>
+        </sc-if>
+        <div style="{{ captionBox }}">
+          <sc-if value="{{ stack }}" hint-placeholder-val="{{ false }}">
+            <div style="{{ prevLineStyle }}">We were running through the city lights</div>
+          </sc-if>
+          <div style="display: flex; flex-wrap: wrap; gap: 0 0.28em; align-items: baseline; justify-content: {{ justify }}">
+            <sc-for list="{{ words }}" as="w" hint-placeholder-count="6">
+              <span style="{{ w.style }}">{{ w.text }}</span>
+            </sc-for>
+          </div>
+        </div>
+        <div aria-hidden="true" style="position: absolute; right: 12px; bottom: 120px; display: flex; flex-direction: column; gap: 18px; align-items: center; color: #ffffff; font-size: 10px; font-weight: 600">
+          <span style="width: 34px; height: 34px; border-radius: 50%; background: #d4d4d8; border: 2px solid #ffffff"></span>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8"><path d="M4 12a8 8 0 1 1 3.5 6.6L4 20l1.3-3.6A8 8 0 0 1 4 12z"/></svg>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8"><path d="M21 4L3 11l7 2.5L13 21z"/></svg>
+          <sc-if value="{{ isTikTok }}" hint-placeholder-val="{{ true }}">
+            <span style="width: 30px; height: 30px; border-radius: 50%; background: #18181b; border: 6px solid #52525b; box-sizing: border-box"></span>
+          </sc-if>
+        </div>
+        <div aria-hidden="true" style="position: absolute; left: 14px; right: 70px; bottom: 22px; display: flex; flex-direction: column; gap: 6px; color: #ffffff">
+          <div style="display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700"><span style="width: 24px; height: 24px; border-radius: 50%; background: #d4d4d8"></span>username<sc-if value="{{ showFollow }}" hint-placeholder-val="{{ false }}"><span style="border: 1px solid #ffffff; border-radius: 6px; padding: 2px 8px; font-size: 11px">{{ followLabel }}</span></sc-if></div>
+          <div style="font-size: 12px; opacity: 0.9">Post caption text appears here…</div>
+          <div style="font-size: 11px; opacity: 0.85">♪ [Song title 1]</div>
+        </div>
+        <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.35)"><div style="width: 38%; height: 100%; background: #ffffff"></div></div>
+      </div>
+      <div role="status" style="display: inline-flex; gap: 8px; align-items: center; font-size: 13px; padding: 8px 12px; border-radius: 999px; background: #f0fdf4; color: #14532d; font-weight: 600">✓ Captions are clear of the {{ overlayName }} buttons</div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { tab: 'font', face: 'TikTok Sans', size: 30, fill: '#ffffff', outline: 2, shadow: 3, emphSize: 14, emphColor: '#facc15', appear: 'building', placement: 'stays', lines: 'one', overlay: 'tiktok', safe: true };
+  }
+  renderVals() {
+    const st = this.state;
+    const faceDefs = [
+      ['TikTok Sans', "'TikTok Sans', Inter, sans-serif", 700],
+      ['Inter Bold', 'Inter, sans-serif', 800],
+      ['Narrow', "'Archivo Narrow', sans-serif", 600],
+      ['Bebas', "'Bebas Neue', sans-serif", 400],
+      ['Rubik Mono', "'Rubik Mono One', monospace", 400],
+      ['Alte Haas', "'Schibsted Grotesk', sans-serif", 700],
+      ['Serif', "'Instrument Serif', serif", 400],
+      ['Sans', "'DM Sans', sans-serif", 500]
+    ];
+    const current = faceDefs.find((f) => f[0] === st.face) || faceDefs[0];
+    const faces = faceDefs.map((f) => ({
+      label: f[0], pressed: st.face === f[0] ? 'true' : 'false', pick: () => this.setState({ face: f[0] }),
+      style: 'height: 40px; border-radius: 8px; font-family: ' + f[1] + '; font-weight: ' + f[2] + '; font-size: ' + (f[0] === 'Rubik Mono' ? 11 : 15) + 'px; cursor: pointer; ' + (st.face === f[0] ? 'border: 0; background: #18181b; color: #fafafa;' : 'border: 1px solid #e4e4e7; background: #ffffff; color: #09090b;')
+    }));
+    const swatch = (hex, on) => 'width: 30px; height: 30px; border-radius: 50%; cursor: pointer; background: ' + hex + '; ' + (on ? 'border: 3px solid #18181b; box-shadow: inset 0 0 0 2px #ffffff;' : 'border: 1px solid #d4d4d8;');
+    const fillDefs = [['White', '#ffffff'], ['Charcoal', '#3f3f46'], ['Cream', '#fef3c7'], ['Red', '#dc2626'], ['Yellow', '#facc15'], ['Mint', '#a7f3d0']];
+    const fills = fillDefs.map((c) => ({ name: c[0], style: swatch(c[1], st.fill === c[1]), pick: () => this.setState({ fill: c[1] }) }));
+    const emphDefs = [['Yellow', '#facc15'], ['Red', '#f87171'], ['Mint', '#6ee7b7'], ['Sky', '#7dd3fc'], ['White', '#ffffff']];
+    const emphColors = emphDefs.map((c) => ({ name: c[0], style: swatch(c[1], st.emphColor === c[1]), pick: () => this.setState({ emphColor: c[1] }) }));
+    const tabDefs = [['font', 'Font'], ['emph', 'Emphasis'], ['motion', 'Motion']];
+    const tabs = tabDefs.map((t) => ({
+      label: t[1], sel: st.tab === t[0] ? 'true' : 'false', pick: () => this.setState({ tab: t[0] }),
+      style: 'height: 32px; border-radius: 6px; border: 0; font: inherit; font-size: 13px; cursor: pointer; ' + (st.tab === t[0] ? 'background: #ffffff; color: #09090b; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.1);' : 'background: transparent; color: #3f3f46;')
+    }));
+    const opt = (on) => 'min-height: 44px; padding: 6px 8px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; ' + (on ? 'border: 2px solid #18181b; background: #ffffff; font-weight: 600;' : 'border: 1px solid #e4e4e7; background: #ffffff;');
+    const group = (title, key, defs) => ({
+      title, gridStyle: 'display: grid; grid-template-columns: repeat(' + defs.length + ', minmax(0, 1fr)); gap: 6px',
+      options: defs.map((d) => ({ label: d[1], pressed: st[key] === d[0] ? 'true' : 'false', style: opt(st[key] === d[0]), pick: () => { const n = {}; n[key] = d[0]; this.setState(n); } }))
+    });
+    const motionGroups = [
+      group('APPEAR', 'appear', [['one', 'One word'], ['building', 'Building up'], ['whole', 'Whole line']]),
+      group('PLACEMENT', 'placement', [['stays', 'Stays put'], ['moves', 'Each line moves']]),
+      group('LINES', 'lines', [['one', 'One line'], ['stack', 'Stack']])
+    ];
+    const line = ['Every', 'window', 'burning', 'like', 'a', 'sign'];
+    const shown = st.appear === 'one' ? ['burning'] : st.appear === 'building' ? line.slice(0, 3) : line;
+    const emphScale = st.emphSize / 10;
+    const outlineCss = st.outline > 0 ? '-webkit-text-stroke: ' + st.outline + 'px #000000; paint-order: stroke fill;' : '';
+    const shadowCss = st.shadow > 0 ? 'text-shadow: 0 ' + Math.round(st.shadow / 2) + 'px ' + st.shadow * 2 + 'px rgba(0,0,0,0.55);' : '';
+    const base = 'font-family: ' + current[1] + '; font-weight: ' + current[2] + '; line-height: 1.1; ' + outlineCss + shadowCss;
+    const words = shown.map((w) => {
+      const isEmph = w === 'burning';
+      return { text: w, style: base + 'font-size: ' + Math.round(st.size * (isEmph ? emphScale : 1)) + 'px; color: ' + (isEmph ? st.emphColor : st.fill) + ';' };
+    });
+    const moves = st.placement === 'moves';
+    const ov = { tiktok: 'TikTok', reels: 'Reels', shorts: 'Shorts' };
+    const overlays = Object.keys(ov).map((k) => ({
+      label: ov[k], pressed: st.overlay === k ? 'true' : 'false', pick: () => this.setState({ overlay: k }),
+      style: 'height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; ' + (st.overlay === k ? 'border: 0; background: #18181b; color: #fafafa; font-weight: 600;' : 'border: 1px solid #e4e4e7; background: #ffffff; color: #09090b;')
+    }));
+    const bottomH = st.overlay === 'shorts' ? '24%' : st.overlay === 'reels' ? '21%' : '19%';
+    return {
+      tabs, onFont: st.tab === 'font', onEmph: st.tab === 'emph', onMotion: st.tab === 'motion',
+      faces, fills, emphColors, motionGroups, overlays,
+      size: st.size, setSize: (e) => this.setState({ size: Number(e.target.value) }),
+      outline: st.outline, outlineLabel: st.outline ? st.outline + 'px' : 'Off', setOutline: (e) => this.setState({ outline: Number(e.target.value) }),
+      shadow: st.shadow, shadowLabel: st.shadow ? (st.shadow / 50).toFixed(3) : 'Off', setShadow: (e) => this.setState({ shadow: Number(e.target.value) }),
+      emphSizeRaw: st.emphSize, emphSizeLabel: emphScale.toFixed(1) + '×', setEmphSize: (e) => this.setState({ emphSize: Number(e.target.value) }),
+      safe: st.safe, toggleSafe: () => this.setState({ safe: !st.safe }),
+      zoneRight: 'position: absolute; right: 0; top: 38%; bottom: ' + bottomH + '; width: 66px; background: rgba(220,38,38,0.22);',
+      zoneBottom: 'position: absolute; left: 0; right: 0; bottom: 0; height: ' + bottomH + '; background: rgba(220,38,38,0.22);',
+      captionBox: 'position: absolute; left: 22px; right: 76px; ' + (moves ? 'top: 18%;' : 'top: 46%;') + ' display: flex; flex-direction: column; gap: 6px; text-align: ' + (moves ? 'left' : 'center') + ';',
+      justify: moves ? 'flex-start' : 'center',
+      stack: st.lines === 'stack',
+      prevLineStyle: base + 'font-size: ' + Math.round(st.size * 0.6) + 'px; color: ' + st.fill + '; opacity: 0.55;',
+      words,
+      isTikTok: st.overlay === 'tiktok',
+      showFollow: st.overlay !== 'tiktok',
+      followLabel: st.overlay === 'shorts' ? 'Subscribe' : 'Follow',
+      overlayName: ov[st.overlay]
+    };
+  }
+}
+</script>
+</body>
+</html>

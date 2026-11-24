@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cut the part and mark emphasis words</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#18181b}a:hover{color:#52525b}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #fafafa; font-family: Inter, system-ui, sans-serif; color: #09090b">
+  <nav aria-label="Main" style="flex: 1 1 200px; box-sizing: border-box; padding: 24px 16px; background: #ffffff; border-right: 1px solid #e4e4e7; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-weight: 800; font-size: 15px; letter-spacing: 0.02em; line-height: 1.2; padding: 0 12px 20px">VIDEO GENERATOR 3000</div>
+    <a href="Main.dc.html" style="padding: 10px 12px; border-radius: 8px; background: #f4f4f5; font-weight: 600; font-size: 14px; text-decoration: none">Generate</a>
+    <a href="Library.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Library</a>
+    <a href="Captions.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Caption styles</a>
+    <a href="Results.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Posts</a>
+    <a href="Calendar.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Calendar</a>
+    <a href="Dashboard.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Dashboard</a>
+    <a href="Settings.dc.html" style="padding: 10px 12px; border-radius: 8px; font-size: 14px; text-decoration: none">Settings</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px">
+    <div style="max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+      <ol aria-label="Steps" style="display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; font-size: 13px">
+        <li style="padding: 6px 12px; border-radius: 999px; background: #f4f4f5; color: #3f3f46">✓ Song</li>
+        <li aria-current="step" style="padding: 6px 12px; border-radius: 999px; background: #18181b; color: #fafafa; font-weight: 600">2 Part</li>
+        <li style="padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7; color: #52525b">3 Mood and look</li>
+        <li style="padding: 6px 12px; border-radius: 999px; border: 1px solid #e4e4e7; color: #52525b">4 Build</li>
+      </ol>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em">[Song title 1]</h1>
+        <p style="margin: 0; font-size: 14px; color: #52525b">Drag the handles to cut the part. They snap to lyric lines and beats.</p>
+      </div>
+      <section aria-label="Part cutter" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+          <span style="font-size: 13px; color: #52525b">Saved parts</span>
+          <button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 2px solid #18181b; background: #ffffff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Chorus 1 · 58.3 s</button>
+          <button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #e4e4e7; background: #ffffff; font: inherit; font-size: 13px; cursor: pointer">Verse 2 · 31.0 s</button>
+          <button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px dashed #a1a1aa; background: #ffffff; font: inherit; font-size: 13px; cursor: pointer">+ New part</button>
+        </div>
+        <div style="position: relative; height: 120px; border-radius: 8px; background: #f4f4f5; overflow: hidden">
+          <div style="position: absolute; top: 0; bottom: 0; left: 37.1%; width: 28.6%; background: #e4e4e7"></div>
+          <div style="position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; padding: 0 6px">
+            <sc-for list="{{ bars }}" as="b" hint-placeholder-count="140">
+              <span style="{{ b.style }}"></span>
+            </sc-for>
+          </div>
+          <button type="button" aria-label="Part start, 1:15.7" style="position: absolute; top: 0; bottom: 0; left: 37.1%; width: 16px; margin-left: -8px; border: 0; background: transparent; cursor: ew-resize; padding: 0; display: flex; justify-content: center">
+            <span style="width: 4px; height: 100%; background: #2563eb; border-radius: 2px"></span>
+          </button>
+          <button type="button" aria-label="Part end, 2:14.0" style="position: absolute; top: 0; bottom: 0; left: 65.7%; width: 16px; margin-left: -8px; border: 0; background: transparent; cursor: ew-resize; padding: 0; display: flex; justify-content: center">
+            <span style="width: 4px; height: 100%; background: #2563eb; border-radius: 2px"></span>
+          </button>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #52525b">
+          <span>0:00</span><span>0:51</span><span>1:42</span><span>2:33</span><span>3:24</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between">
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+            <button type="button" onClick="{{ togglePlay }}" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 8px; border: 0; background: #18181b; color: #fafafa; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="#fafafa" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>{{ playLabel }}
+            </button>
+            <span style="font-size: 14px"><strong>1:15.7 → 2:14.0</strong> <span style="color: #52525b">· 58.3 s</span></span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+            <span style="font-size: 13px; color: #52525b">Snap to</span>
+            <div role="group" aria-label="Snap to" style="display: inline-flex; border: 1px solid #e4e4e7; border-radius: 8px; padding: 3px; gap: 3px">
+              <button type="button" onClick="{{ toggleLines }}" style="{{ linesStyle }}">Lyric lines</button>
+              <button type="button" onClick="{{ toggleBeats }}" style="{{ beatsStyle }}">Beats</button>
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #52525b">Name
+              <input value="Chorus 1" style="height: 36px; width: 130px; padding: 0 10px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; color: #09090b">
+            </label>
+            <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #e4e4e7; background: #ffffff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Save part</button>
+          </div>
+        </div>
+      </section>
+      <section aria-label="Lyrics in this part" style="background: #ffffff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center">
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 600">Lyrics in this part</h2>
+            <span style="font-size: 13px; color: #52525b">Click a word to make it an emphasis word: bigger, in its own colour.</span>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+            <span style="font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #fef9c3; color: #713f12; font-weight: 600">{{ emphCount }} emphasis words</span>
+            <label style="display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: #52525b">Language
+              <select style="height: 36px; padding: 0 8px; border: 1px solid #e4e4e7; border-radius: 8px; font: inherit; font-size: 14px; color: #09090b; background: #ffffff"><option>English</option><option>Portuguese</option></select>
+            </label>
+            <a href="#" style="font-size: 13px; font-weight: 600">Edit lyrics text</a>
+          </div>
+        </div>
+        <sc-for list="{{ lines }}" as="ln" hint-placeholder-count="4">
+          <div style="display: flex; gap: 16px; align-items: baseline; padding: 6px 0; border-top: 1px solid #f4f4f5">
+            <span style="width: 52px; flex: none; font-size: 12px; color: #52525b; font-variant-numeric: tabular-nums">{{ ln.t }}</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 4px">
+              <sc-for list="{{ ln.words }}" as="w" hint-placeholder-count="6">
+                <button type="button" onClick="{{ w.pick }}" aria-pressed="{{ w.on }}" style="{{ w.style }}">{{ w.text }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+      </section>
+      <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+        <a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #e4e4e7; background: #ffffff; font-weight: 600; font-size: 14px; text-decoration: none">Back</a>
+        <a href="Setup.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 8px; background: #18181b; color: #fafafa; font-weight: 600; font-size: 14px; text-decoration: none">Continue: mood and look</a>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { playing: false, lines: true, beats: true, emph: { '0-5': true, '1-2': true, '3-2': true } };
+  }
+  renderVals() {
+    const bars = [];
+    for (let i = 0; i < 140; i++) {
+      const h = 14 + Math.round(Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11)) * 70) + (i % 7) * 2;
+      const inside = i >= 52 && i < 92;
+      bars.push({ style: 'flex: 1; min-width: 1px; border-radius: 2px; height: ' + h + 'px; background: ' + (inside ? '#18181b' : '#a1a1aa') + ';' });
+    }
+    const text = [
+      ['1:15.7', 'We were running through the city lights'],
+      ['1:21.3', 'Every window burning like a sign'],
+      ['1:27.0', 'Hold me now before the morning comes'],
+      ['1:32.8', 'We were never meant to fall in line']
+    ];
+    const emph = this.state.emph;
+    let count = 0;
+    const lines = text.map((row, li) => ({
+      t: row[0],
+      words: row[1].split(' ').map((word, wi) => {
+        const key = li + '-' + wi;
+        const on = !!emph[key];
+        if (on) count++;
+        return {
+          text: word,
+          on: on ? 'true' : 'false',
+          pick: () => { const next = { ...this.state.emph }; next[key] = !on; this.setState({ emph: next }); },
+          style: 'font: inherit; cursor: pointer; border-radius: 6px; padding: 4px 6px; ' + (on ? 'border: 1px solid #ca8a04; background: #fde047; font-size: 17px; font-weight: 700; color: #09090b;' : 'border: 1px solid transparent; background: transparent; font-size: 16px; color: #09090b;')
+        };
+      })
+    }));
+    const seg = (on) => 'height: 30px; padding: 0 12px; border-radius: 6px; border: 0; font: inherit; font-size: 13px; cursor: pointer; ' + (on ? 'background: #18181b; color: #fafafa; font-weight: 600;' : 'background: transparent; color: #3f3f46;');
+    return {
+      bars,
+      lines,
+      emphCount: count,
+      playLabel: this.state.playing ? 'Pause' : 'Play part (loop)',
+      togglePlay: () => this.setState({ playing: !this.state.playing }),
+      toggleLines: () => this.setState({ lines: !this.state.lines }),
+      toggleBeats: () => this.setState({ beats: !this.state.beats }),
+      linesStyle: seg(this.state.lines),
+      beatsStyle: seg(this.state.beats)
+    };
+  }
+}
+</script>
+</body>
+</html>
