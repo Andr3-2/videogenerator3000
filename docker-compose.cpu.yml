@@ -1,0 +1,17 @@
+# Use on a PC without an NVIDIA GPU:
+#   docker compose -f docker-compose.yml -f docker-compose.cpu.yml up -d --build
+services:
+  analyzer:
+    build:
+      context: ./analyzer
+      dockerfile: Dockerfile.cpu
+    environment:
+      ANALYZER_DEVICE: cpu
+      # Light models so a laptop CPU finishes in minutes, not hours. Fine for testing the flow;
+      # the GPU setup uses large-v3 and the default (heavier, cleaner) vocal model.
+      WHISPER_MODEL: base
+      SEPARATOR_MODEL: Kim_Vocal_2.onnx
+      # Leave half the laptop free while it works. Raise both numbers to go faster.
+      ANALYZER_THREADS: 8
+    cpus: 8
+    deploy: !reset {}

@@ -1,0 +1,68 @@
+name: vg3000
+
+services:
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file: .env
+    volumes:
+      - vgdata:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: ["npm", "run", "worker"]
+    env_file: .env
+    volumes:
+      - vgdata:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+
+  analyzer:
+    build: ./analyzer
+    env_file: .env
+    volumes:
+      - vgdata:/data
+    depends_on:
+      - web
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: vg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vg}
+      POSTGRES_DB: vg
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vg -d vg"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+
+volumes:
+  vgdata:
+  pgdata:
+  redisdata:
