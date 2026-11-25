@@ -43,3 +43,11 @@ next-env.d.ts
 
 .data
 .env
+/scratch
+
+# clips dropped in the watched folder are yours, not the repo's
+/watch/*
+!/watch/README.md
+
+# Delivery leftovers from Claude, safe to delete
+/_to_delete/

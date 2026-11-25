@@ -19,8 +19,13 @@ services:
     build: .
     command: ["npm", "run", "worker"]
     env_file: .env
+    environment:
+      # The renderer fetches the song audio and caption fonts from the web app.
+      APP_URL: http://web:3000
     volumes:
       - vgdata:/data
+      # Clips dropped in this folder are imported into the Library (read-only: originals are never touched).
+      - ${WATCH_DIR:-./watch}:/watch:ro
     depends_on:
       - web
     restart: unless-stopped

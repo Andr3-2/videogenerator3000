@@ -16,7 +16,7 @@ export async function POST(_req: Request, ctx: Ctx) {
   }
   await db
     .update(schema.songs)
-    .set({ analysisStatus: "transcribing", analysisError: null, updatedAt: new Date() })
+    .set({ analysisStatus: "transcribing", analysisError: null, analysisProgress: 0, analysisStage: "Waiting for the analyzer", updatedAt: new Date() })
     .where(eq(schema.songs.id, id));
   await enqueueAnalysis({ songId: id, kind: "transcribe" });
   return Response.json({ ok: true }, { status: 202 });

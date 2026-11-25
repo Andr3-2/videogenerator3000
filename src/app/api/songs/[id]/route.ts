@@ -1,8 +1,11 @@
 import { isUuid } from "@/lib/utils";
-import { and, asc, eq } from "drizzle-orm";
+import { rm } from "node:fs/promises";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { parseLyrics, sameWords } from "@/lib/lyrics";
+import { songAttachments } from "@/lib/song-attachments";
+import { safeDataPath } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -25,7 +28,9 @@ export async function GET(_req: Request, ctx: Ctx) {
   return Response.json({
     ...song,
     words,
-    beats: beats ? { bpm: beats.bpm, beatCount: beats.beatsMs.length, downbeatCount: beats.downbeatsMs.length } : null,
+    beats: beats
+      ? { bpm: beats.bpm, beatCount: beats.beatsMs.length, downbeatCount: beats.downbeatsMs.length, downbeatsMs: beats.downbeatsMs }
+      : null,
     parts,
   });
 }
@@ -34,6 +39,7 @@ const Patch = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   language: z.string().trim().min(2).max(10).optional(),
   lyricsText: z.string().max(20000).optional(),
+  archived: z.boolean().optional(),
 });
 
 export async function PATCH(request: Request, ctx: Ctx) {
@@ -49,6 +55,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
   const update: Partial<typeof schema.songs.$inferInsert> = { updatedAt: new Date() };
   if (input.title) update.title = input.title;
   if (input.language) update.language = input.language;
+  if (input.archived !== undefined) update.archivedAt = input.archived ? (song.archivedAt ?? new Date()) : null;
 
   if (input.lyricsText !== undefined && input.lyricsText !== song.lyricsText) {
     if (BUSY.has(song.analysisStatus)) {
@@ -93,10 +100,53 @@ export async function PATCH(request: Request, ctx: Ctx) {
   return Response.json(saved);
 }
 
-export async function DELETE(_req: Request, ctx: Ctx) {
+/**
+ * Delete a song. ?videos=keep keeps its videos and their MP4s (they can't be re-rendered afterwards);
+ * ?videos=delete deletes them too and cancels their scheduled posts. Sent posts keep their numbers either way.
+ */
+export async function DELETE(request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   if (!isUuid(id)) return Response.json({ error: "Song not found." }, { status: 404 });
-  await db.delete(schema.songs).where(eq(schema.songs.id, id));
-  // The audio files stay on disk for now; a cleanup job can remove orphans later.
+  const choice = new URL(request.url).searchParams.get("videos");
+  if (choice !== "keep" && choice !== "delete") {
+    return Response.json({ error: "Say whether to keep or delete the song's videos." }, { status: 400 });
+  }
+  const song = await db.query.songs.findFirst({ where: eq(schema.songs.id, id) });
+  if (!song) return Response.json({ error: "Song not found." }, { status: 404 });
+  if (BUSY.has(song.analysisStatus)) {
+    return Response.json({ error: "Wait until the current analysis has finished." }, { status: 409 });
+  }
+  const attached = await songAttachments(id);
+  if (attached.rendering > 0) {
+    return Response.json({ error: "Wait until this song's videos have finished rendering." }, { status: 409 });
+  }
+
+  const videoFiles: string[] = [];
+  await db.transaction(async (tx) => {
+    if (choice === "keep") {
+      // The builds outlive the song (song_id becomes empty), so remember its title on them.
+      await tx.update(schema.builds).set({ songTitle: song.title }).where(eq(schema.builds.songId, id));
+    } else {
+      const rows = await tx
+        .select({ id: schema.videos.id, filePath: schema.videos.filePath })
+        .from(schema.videos)
+        .innerJoin(schema.builds, eq(schema.videos.buildId, schema.builds.id))
+        .where(eq(schema.builds.songId, id));
+      for (const r of rows) if (r.filePath) videoFiles.push(r.filePath);
+      const videoIds = rows.map((r) => r.id);
+      if (videoIds.length) {
+        // Posts that haven't gone out yet are cancelled; sent ones stay for the dashboard.
+        await tx
+          .delete(schema.posts)
+          .where(and(inArray(schema.posts.videoId, videoIds), inArray(schema.posts.status, ["scheduled", "failed"])));
+      }
+      await tx.delete(schema.builds).where(eq(schema.builds.songId, id)); // takes its videos with it
+    }
+    await tx.delete(schema.songs).where(eq(schema.songs.id, id)); // takes words, beats and parts with it
+  });
+
+  // Free the disk space: the song, its vocals and (when asked) the MP4s.
+  const files = [song.audioPath, song.vocalsPath, ...videoFiles].filter((f): f is string => Boolean(f));
+  await Promise.all(files.map((f) => rm(safeDataPath(f), { force: true }).catch(() => undefined)));
   return new Response(null, { status: 204 });
 }

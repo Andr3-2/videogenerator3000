@@ -1,5 +1,5 @@
-import { ComingLater } from "@/components/coming-later";
+import { SettingsView } from "@/components/settings/settings-view";
 
-export default function Page() {
-  return <ComingLater title="Settings" step="step 6" />;
+export default function SettingsPage() {
+  return <SettingsView />;
 }

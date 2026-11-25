@@ -1,27 +1,37 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
-import { desc, ilike } from "drizzle-orm";
+import { and, desc, ilike, isNotNull, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dirs, ensureDir } from "@/lib/storage";
 
 const ALLOWED = new Set([".mp3", ".wav", ".flac", ".m4a"]);
 const MAX_BYTES = 300 * 1024 * 1024;
 
-// List songs, newest first. ?q= filters by title.
+// List songs, newest first. ?q= filters by title; ?archived=1 lists the archived songs instead.
 export async function GET(request: Request) {
-  const q = new URL(request.url).searchParams.get("q")?.trim();
+  const params = new URL(request.url).searchParams;
+  const q = params.get("q")?.trim();
+  const archived = params.get("archived") === "1";
   const rows = await db
     .select({
       id: schema.songs.id,
       title: schema.songs.title,
       durationMs: schema.songs.durationMs,
       analysisStatus: schema.songs.analysisStatus,
+      analysisProgress: schema.songs.analysisProgress,
+      analysisStage: schema.songs.analysisStage,
       lastBuild: schema.songs.lastBuild,
+      archivedAt: schema.songs.archivedAt,
       createdAt: schema.songs.createdAt,
     })
     .from(schema.songs)
-    .where(q ? ilike(schema.songs.title, `%${q}%`) : undefined)
+    .where(
+      and(
+        archived ? isNotNull(schema.songs.archivedAt) : isNull(schema.songs.archivedAt),
+        q ? ilike(schema.songs.title, `%${q}%`) : undefined,
+      ),
+    )
     .orderBy(desc(schema.songs.createdAt));
   return Response.json(rows);
 }

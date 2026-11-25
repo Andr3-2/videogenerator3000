@@ -1,16 +1,17 @@
 "use client";
 
-import { Player } from "@remotion/player";
-import { useEffect, useMemo, useState } from "react";
+import { Player, type PlayerRef } from "@remotion/player";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CaptionFont, CaptionSettings } from "@/lib/caption-settings";
 import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
+import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn } from "@/lib/utils";
-import { CaptionVideo } from "@/remotion/caption-video";
+import { CaptionVideo, type ClipShot } from "@/remotion/caption-video";
 import { FRAME, sampleWords, type CaptionWord } from "@/remotion/timeline";
 import { Toggle } from "./controls";
 import { PlatformOverlay } from "./platform-overlay";
 
-export type PreviewSource = { words: CaptionWord[]; audioSrc: string | null; audioStartMs: number; durationMs: number };
+export type PreviewSource = { words: CaptionWord[]; audioSrc: string | null; audioStartMs: number; durationMs: number; clips?: ClipShot[] };
 
 const PREVIEW_MAX_MS = 30_000;
 
@@ -21,15 +22,14 @@ export function samplePreview(): PreviewSource {
 
 type SongWord = { lineIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean };
 
-/** The first 30 seconds of sung lyrics of an analysed song, with its audio. */
-export function songPreview(songId: string, songWords: SongWord[]): PreviewSource | null {
-  if (!songWords.length) return null;
-  const start = Math.max(songWords[0].startMs - 500, 0);
-  const lastEnd = songWords[songWords.length - 1].endMs + 1000;
-  const end = Math.min(start + PREVIEW_MAX_MS, lastEnd);
+/** An analysed song's lyrics and audio for the preview: the given part, or else its first 30 seconds of singing. */
+export function songPreview(songId: string, songWords: SongWord[], range?: { startMs: number; endMs: number }): PreviewSource | null {
+  if (!songWords.length && !range) return null;
+  const start = range ? range.startMs : Math.max(songWords[0].startMs - 500, 0);
+  const end = range ? range.endMs : Math.min(start + PREVIEW_MAX_MS, songWords[songWords.length - 1].endMs + 1000);
   const words = songWords
     .filter((w) => w.startMs >= start && w.startMs < end)
-    .map((w) => ({ ...w, startMs: w.startMs - start, endMs: w.endMs - start }));
+    .map((w) => ({ ...w, startMs: w.startMs - start, endMs: Math.min(w.endMs, end) - start }));
   return { words, audioSrc: `/api/songs/${songId}/audio`, audioStartMs: start, durationMs: end - start };
 }
 
@@ -47,9 +47,12 @@ export function CaptionPreview({
   const [platform, setPlatform] = useState<PlatformId | null>("tiktok");
   const [zones, setZones] = useState(false);
   const [background, setBackground] = useState<"dark" | "light">("dark");
+  const playerRef = useRef<PlayerRef>(null);
+  // Stop when you leave the page; start looping again when you come back (the preview has no controls).
+  usePauseWhenHidden(playerRef, { resume: true });
   const durationInFrames = Math.max(Math.ceil((source.durationMs / 1000) * FRAME.fps), 30);
   const inputProps = useMemo(
-    () => ({ words: source.words, style, font, audioSrc: source.audioSrc, audioStartMs: source.audioStartMs, background }),
+    () => ({ words: source.words, style, font, audioSrc: source.audioSrc, audioStartMs: source.audioStartMs, background, clips: source.clips }),
     [source, style, font, background],
   );
 
@@ -77,6 +80,7 @@ export function CaptionPreview({
       </div>
       <div className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-xl border bg-black shadow-sm">
         <Player
+          ref={playerRef}
           component={CaptionVideo}
           inputProps={inputProps}
           durationInFrames={durationInFrames}

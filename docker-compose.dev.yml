@@ -1,0 +1,36 @@
+# Development: run the Next.js app in your terminal (npm run dev) and everything else in Docker.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# - The web container is skipped; your terminal app takes its place on port 3000.
+# - Postgres and Redis are opened on localhost so the terminal app can reach them.
+# - Songs, vocals and renders live in ./.data, shared by your terminal app and the containers.
+# - Downloaded AI models stay in the Docker volume, so nothing downloads again.
+services:
+  web:
+    profiles: ["full"] # not started in dev
+
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  worker:
+    depends_on: !override [postgres, redis]
+    environment:
+      # The renderer fetches song audio and fonts from the app running in your terminal.
+      APP_URL: http://host.docker.internal:3000
+    volumes: !override
+      - ./.data:/data
+      - ${WATCH_DIR:-./watch}:/watch:ro
+
+  analyzer:
+    depends_on: !override [postgres, redis]
+    volumes: !override
+      - ./.data:/data
+      - type: volume
+        source: vgdata
+        target: /data/models
+        volume:
+          subpath: models

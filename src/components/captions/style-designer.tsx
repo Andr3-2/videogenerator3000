@@ -1,13 +1,13 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Check, Copy, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bold, Check, Copy, Italic, Trash2, Underline, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EditableTitle } from "@/components/editable-title";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { withDefaults, type CaptionSettings } from "@/lib/caption-settings";
+import { withDefaults, type CaptionSettings, type TextDecor } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { PLATFORMS } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
@@ -103,6 +103,19 @@ export function StyleDesigner({ id }: { id: string }) {
     setSaved(JSON.stringify(style));
   }
 
+  // Renaming saves straight away (like everywhere in the app) and leaves unsaved settings unsaved.
+  async function rename(name: string) {
+    if (!style) return;
+    setStyle({ ...style, name });
+    setSaved((prev) => (prev ? JSON.stringify({ ...JSON.parse(prev), name }) : prev));
+    const res = await fetch(`/api/caption-styles/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) setMessage((await res.json().catch(() => null))?.error ?? "Could not rename the style.");
+  }
+
   async function duplicate() {
     if (!style) return;
     const res = await fetch("/api/caption-styles", {
@@ -136,25 +149,16 @@ export function StyleDesigner({ id }: { id: string }) {
         <ArrowLeft className="size-4" aria-hidden /> Caption styles
       </Link>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="style-name" className="sr-only">
-          Style name
-        </label>
-        <Input
-          id="style-name"
-          value={style.name}
-          maxLength={60}
-          onChange={(e) => setStyle({ ...style, name: e.target.value })}
-          className="h-11 max-w-sm text-lg font-semibold"
-        />
-        <div className="ml-auto flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <EditableTitle value={style.name} onSave={rename} label="Rename style" maxLength={60} />
+        <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={remove}>
             <Trash2 aria-hidden /> Delete
           </Button>
           <Button variant="outline" onClick={duplicate}>
             <Copy aria-hidden /> Duplicate
           </Button>
-          <Button onClick={save} disabled={!dirty || busy || !style.name.trim()}>
+          <Button onClick={save} disabled={!dirty || busy}>
             {dirty ? (busy ? "Saving…" : "Save style") : (
               <>
                 <Check aria-hidden /> Saved
@@ -258,7 +262,44 @@ export function StyleDesigner({ id }: { id: string }) {
                   format={(v) => `${v.toFixed(2)} em`}
                 />
                 <Slider label="Line spacing" value={s.lineHeight} min={0.7} max={2} step={0.05} onChange={(lineHeight) => set({ lineHeight })} format={(v) => `${v.toFixed(2)}×`} />
-                <Toggle label="All capitals" checked={s.uppercase} onChange={(uppercase) => set({ uppercase })} />
+                <Segmented
+                  label="Letter case"
+                  value={s.textCase}
+                  onChange={(textCase) => set({ textCase })}
+                  options={[
+                    { value: "asWritten", label: "As written" },
+                    { value: "upper", label: "ALL CAPS" },
+                    { value: "lower", label: "all lower" },
+                    { value: "title", label: "Title Case" },
+                  ]}
+                />
+                <DecorButtons label="Text style" value={s} onChange={(d) => set(d)} />
+                <div className="flex flex-col gap-3 rounded-md border p-3">
+                  <Toggle label="Box behind words" checked={s.box.enabled} onChange={(enabled) => set({ box: { ...s.box, enabled } })} />
+                  {s.box.enabled && (
+                    <>
+                      <ColorField label="Box colour" value={s.box.color} onChange={(color) => set({ box: { ...s.box, color } })} />
+                      <Slider
+                        label="Box opacity"
+                        value={s.box.opacity}
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        onChange={(opacity) => set({ box: { ...s.box, opacity } })}
+                        format={(v) => `${Math.round(v * 100)}%`}
+                      />
+                      <Slider
+                        label="Box corners"
+                        value={s.box.roundness}
+                        min={0}
+                        max={0.5}
+                        step={0.05}
+                        onChange={(roundness) => set({ box: { ...s.box, roundness } })}
+                        format={(v) => (v === 0 ? "Square" : v >= 0.5 ? "Pill" : `${Math.round(v * 200)}%`)}
+                      />
+                    </>
+                  )}
+                </div>
                 <ColorField label="Fill colour" value={s.fill} onChange={(fill) => set({ fill })} />
                 <div className="flex flex-col gap-3 rounded-md border p-3">
                   <Slider
@@ -288,6 +329,11 @@ export function StyleDesigner({ id }: { id: string }) {
                 <p className="text-sm text-muted-foreground">
                   Emphasis words are the ones you clicked (or wrote as <code>*word*</code>) in each song&apos;s lyrics. These settings decide how they look.
                 </p>
+                <Toggle label="Use emphasis" checked={s.emphasis.enabled} onChange={(enabled) => set({ emphasis: { ...s.emphasis, enabled } })} />
+                {!s.emphasis.enabled ? (
+                  <p className="rounded-md bg-secondary px-3 py-2 text-sm">Off: emphasis words look exactly like the other words in this style.</p>
+                ) : (
+                <>
                 <Slider
                   label="Size"
                   value={s.emphasis.scale}
@@ -299,6 +345,13 @@ export function StyleDesigner({ id }: { id: string }) {
                 />
                 <ColorField label="Colour" value={s.emphasis.color} onChange={(color) => set({ emphasis: { ...s.emphasis, color } })} />
                 <Toggle label="Pop in when sung" checked={s.emphasis.pop} onChange={(pop) => set({ emphasis: { ...s.emphasis, pop } })} />
+                <DecorButtons
+                  label="Text style (on top of the other words')"
+                  value={s.emphasis}
+                  onChange={(d) => set({ emphasis: { ...s.emphasis, ...d } })}
+                />
+                </>
+                )}
               </div>
             )}
 
@@ -406,6 +459,38 @@ function OverlapList({ warnings }: { warnings: ReturnType<typeof findOverlaps> }
           </p>
         ))}
       <p className="text-xs">Turn on Safe zones to see the areas, then move the caption or make it smaller.</p>
+    </div>
+  );
+}
+
+/** Bold / Italic / Underline as three toggle buttons. */
+function DecorButtons({ label, value, onChange }: { label: string; value: TextDecor; onChange: (d: Partial<TextDecor>) => void }) {
+  const items = [
+    { key: "bold", label: "Bold", icon: Bold },
+    { key: "italic", label: "Italic", icon: Italic },
+    { key: "underline", label: "Underline", icon: Underline },
+  ] as const;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      <div role="group" aria-label={label} className="inline-flex gap-0.5 self-start rounded-md border bg-card p-0.5">
+        {items.map(({ key, label: name, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={value[key]}
+            aria-label={name}
+            title={name}
+            onClick={() => onChange({ [key]: !value[key] })}
+            className={cn(
+              "flex min-h-9 items-center gap-1.5 rounded px-3 text-sm",
+              value[key] ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
+            )}
+          >
+            <Icon className="size-4" aria-hidden /> {name}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

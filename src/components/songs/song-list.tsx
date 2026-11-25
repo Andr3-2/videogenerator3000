@@ -5,34 +5,51 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { StatusBadge, type AnalysisStatus } from "./status-badge";
-import { formatMs } from "@/lib/utils";
+import { AnalysisProgress, StatusBadge, isBusy, type AnalysisStatus } from "./status-badge";
+import { cn, formatMs } from "@/lib/utils";
 
 type SongRow = {
   id: string;
   title: string;
   durationMs: number | null;
   analysisStatus: AnalysisStatus;
+  analysisProgress: number;
+  analysisStage: string | null;
   createdAt: string;
 };
 
 export function SongList() {
   const [songs, setSongs] = useState<SongRow[] | null>(null);
   const [q, setQ] = useState("");
+  const [archived, setArchived] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  const load = useCallback(async (query: string) => {
-    const res = await fetch(`/api/songs${query ? `?q=${encodeURIComponent(query)}` : ""}`);
-    if (res.ok) setSongs(await res.json());
-  }, []);
+  const load = useCallback(
+    async (query: string) => {
+      const params = new URLSearchParams();
+      if (query) params.set("q", query);
+      if (archived) params.set("archived", "1");
+      const res = await fetch(`/api/songs${params.size ? `?${params}` : ""}`);
+      if (res.ok) setSongs(await res.json());
+    },
+    [archived],
+  );
 
   useEffect(() => {
     const t = setTimeout(() => load(q), 200);
     return () => clearTimeout(t);
   }, [q, load]);
+
+  // While a song is being transcribed or analysed, refresh every 2 s so its progress moves.
+  const anyBusy = songs?.some((s) => isBusy(s.analysisStatus)) ?? false;
+  useEffect(() => {
+    if (!anyBusy) return;
+    const t = setInterval(() => load(q), 2000);
+    return () => clearInterval(t);
+  }, [anyBusy, q, load]);
 
   async function upload(file: File) {
     setUploading(true);
@@ -53,7 +70,27 @@ export function SongList() {
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold">Song</h2>
-        <label className="flex h-10 w-full max-w-80 items-center gap-2 rounded-md border bg-card px-3">
+        <div className="flex w-full max-w-[32rem] flex-wrap items-center justify-end gap-2">
+        <div role="group" aria-label="Which songs" className="inline-flex rounded-md border bg-card p-0.5">
+          {[
+            { value: false, label: "Active" },
+            { value: true, label: "Archived" },
+          ].map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              aria-pressed={archived === o.value}
+              onClick={() => setArchived(o.value)}
+              className={cn(
+                "min-h-8 rounded px-3 text-sm",
+                archived === o.value ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
+              )}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md border bg-card px-3">
           <Search className="size-4 text-muted-foreground" aria-hidden />
           <input
             type="search"
@@ -64,6 +101,7 @@ export function SongList() {
             className="min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
         </label>
+        </div>
       </div>
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
@@ -80,8 +118,10 @@ export function SongList() {
             <span>
               <StatusBadge status={s.analysisStatus} />
             </span>
+            {isBusy(s.analysisStatus) && <AnalysisProgress stage={s.analysisStage} progress={s.analysisProgress} className="mt-auto" />}
           </Link>
         ))}
+        {!archived && (
         <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-zinc-400 bg-card p-4 text-center">
           <Upload className="size-5" aria-hidden />
           <span className="text-sm font-semibold">{uploading ? "Uploading…" : "Upload song"}</span>
@@ -98,8 +138,10 @@ export function SongList() {
             }}
           />
         </label>
+        )}
       </div>
       {songs && songs.length === 0 && q && <p className="text-sm text-muted-foreground">No songs match “{q}”.</p>}
+      {songs && songs.length === 0 && !q && archived && <p className="text-sm text-muted-foreground">No archived songs. Archive a song from its page (⋯ menu) to hide it here.</p>}
     </section>
   );
 }

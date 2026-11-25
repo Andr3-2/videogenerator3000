@@ -2,6 +2,7 @@ import type { CaptionSettings } from "../lib/caption-settings";
 // The data model of VIDEO GENERATOR 3000.
 // Mirrors the "Data model" tab of the spec. Keep the two in step.
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -33,6 +34,7 @@ export const lyricsSource = pgEnum("lyrics_source", ["pasted", "transcribed"]);
 /** The choices of a song's last build, used to pre-fill the next one. */
 export type LastBuild = {
   partId?: string;
+  partIds?: string[]; // a batch over several saved parts
   moodIds?: string[];
   mode?: "batch" | "single";
   singleMode?: "auto" | "step";
@@ -52,8 +54,13 @@ export const songs = pgTable("songs", {
   lyricsSource: lyricsSource("lyrics_source"),
   analysisStatus: analysisStatus("analysis_status").notNull().default("uploaded"),
   analysisError: text("analysis_error"),
+  // Set by the analyzer while it works: 0..1 and the step it's on ("Separating vocals").
+  analysisProgress: real("analysis_progress").notNull().default(0),
+  analysisStage: text("analysis_stage"),
   vocalsPath: text("vocals_path"),
   lastBuild: jsonb("last_build").$type<LastBuild>(),
+  // Archived songs are hidden from the Generate list; nothing is deleted.
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -102,25 +109,50 @@ export const moods = pgTable("moods", {
   isDefault: boolean("is_default").notNull().default(false),
 });
 
-export const clipSource = pgEnum("clip_source", ["upload", "watched", "pexels", "pixabay"]);
+export const jobStatus = pgEnum("job_status", ["queued", "running", "done", "failed"]);
+export const clipSource = pgEnum("clip_source", ["upload", "watched", "pexels", "pixabay", "youtube"]);
 export const clipFit = pgEnum("clip_fit", ["crop", "blur"]);
 
-export const clips = pgTable("clips", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  source: clipSource("source").notNull(),
-  sourceId: text("source_id"),
-  sourceUrl: text("source_url"),
-  author: text("author"),
-  authorUrl: text("author_url"),
-  originalWidth: integer("original_width"),
-  originalHeight: integer("original_height"),
-  fit: clipFit("fit").notNull().default("crop"),
-  cropX: real("crop_x").notNull().default(0.5), // 0 = left edge, 1 = right edge
-  filePath: text("file_path").notNull(), // always 1080 x 1920
-  thumbnailPath: text("thumbnail_path"),
-  durationMs: integer("duration_ms"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const clips = pgTable(
+  "clips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name"), // file name, or the stock clip's tags
+    source: clipSource("source").notNull(),
+    sourceId: text("source_id"), // stock id (YouTube: video id @ start ms), or the watched file's path + size + date
+    sourceUrl: text("source_url"), // page on Pexels / Pixabay / YouTube
+    downloadUrl: text("download_url"), // stock file to fetch (stock clips only)
+    author: text("author"),
+    authorUrl: text("author_url"),
+    originalWidth: integer("original_width"),
+    originalHeight: integer("original_height"),
+    // YouTube: the stretch of the video to download (at most 60 s) and its licence ("creativeCommon" / "youtube").
+    sourceStartMs: integer("source_start_ms"),
+    sourceEndMs: integer("source_end_ms"),
+    licence: text("licence"),
+    // A clip cut into pieces becomes a source: a page in the library holding its clips. Sources aren't used in videos.
+    isSource: boolean("is_source").notNull().default(false),
+    parentId: uuid("parent_id").references((): AnyPgColumn => clips.id, { onDelete: "cascade" }),
+    // A YouTube source still downloading: the cut to make once its original is here.
+    pendingCut: jsonb("pending_cut").$type<{ startMs: number; endMs: number; pieceMs: number }>(),
+    originalPath: text("original_path"), // may be shared: clips cut from one original all point at it
+    originalDurationMs: integer("original_duration_ms"),
+    // The part of the original this clip uses (clips cut into pieces); empty means from the start.
+    cutStartMs: integer("cut_start_ms"),
+    cutEndMs: integer("cut_end_ms"), // kept so the framing can change without downloading again
+    fit: clipFit("fit").notNull().default("crop"),
+    cropX: real("crop_x").notNull().default(0.5), // 0 = left edge, 1 = right edge
+    filePath: text("file_path"), // the processed clip, always 1080 x 1920; empty until processed
+    thumbnailPath: text("thumbnail_path"),
+    durationMs: integer("duration_ms"),
+    // Downloading and converting run on the worker; the library shows their progress.
+    status: jobStatus("status").notNull().default("queued"),
+    progress: real("progress").notNull().default(0),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("clips_source_uniq").on(t.source, t.sourceId), index("clips_parent_idx").on(t.parentId)],
+);
 
 export const clipMoods = pgTable(
   "clip_moods",
@@ -164,17 +196,17 @@ export const recipes = pgTable("recipes", {
   pacing: pacing("pacing").notNull().default("smart"),
   mode: buildMode("mode").notNull().default("batch"),
   batchSize: integer("batch_size").notNull().default(10),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ---------- Builds, videos and posting ----------
 
-export const jobStatus = pgEnum("job_status", ["queued", "running", "done", "failed"]);
 
 export const builds = pgTable("builds", {
   id: uuid("id").primaryKey().defaultRandom(),
-  songId: uuid("song_id")
-    .notNull()
-    .references(() => songs.id, { onDelete: "cascade" }),
+  // Empty when the song was deleted but its videos were kept; songTitle remembers what it was.
+  songId: uuid("song_id").references(() => songs.id, { onDelete: "set null" }),
+  songTitle: text("song_title"),
   partId: uuid("part_id").references(() => songParts.id, { onDelete: "set null" }),
   startMs: integer("start_ms").notNull(), // copied so later edits to the part don't change it
   endMs: integer("end_ms").notNull(),
@@ -188,12 +220,18 @@ export const builds = pgTable("builds", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Everything the Remotion composition needs to draw one video. Filled in by the batch generator. */
+/** Everything the Remotion composition needs to draw one video. Filled in by the build. */
 export type VideoSpec = {
   durationMs: number;
+  // Empty until the clip library (step 4): the video then uses a plain animated background.
   cuts: { clipId: string; fromMs: number; toMs: number; clipOffsetMs: number }[];
   captionStyleId: string;
   framing?: string;
+  // The part of the song this video uses, when it differs from the build's (batches over several saved parts).
+  startMs?: number;
+  endMs?: number;
+  partId?: string | null;
+  partName?: string | null;
 };
 
 export const videos = pgTable(
@@ -209,6 +247,9 @@ export const videos = pgTable(
     filePath: text("file_path"),
     overlayWarnings: jsonb("overlay_warnings").$type<string[]>().notNull().default([]),
     isFavourite: boolean("is_favourite").notNull().default(false),
+    progress: real("progress").notNull().default(0), // 0..1 while rendering
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("videos_build").on(t.buildId)],
 );

@@ -8,6 +8,7 @@ from bullmq import Worker
 
 import db
 import pipeline
+from progress import Progress
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 
@@ -17,16 +18,17 @@ def _run(kind: str, song_id: str):
     if not song:
         print(f"Song {song_id} no longer exists; skipping.")
         return
-    if kind == "transcribe":
-        out = pipeline.run_transcribe(song)
-        db.save_transcript(song_id, out["lyrics_text"], out["duration_ms"], out["vocals_path"])
-    elif kind == "analyze":
-        out = pipeline.run_analyze(song)
-        db.save_analysis(
-            song_id, out["words"], out["beats_ms"], out["downbeats_ms"], out["bpm"], out["duration_ms"], out["vocals_path"]
-        )
-    else:
-        raise ValueError(f"Unknown job kind: {kind}")
+    with Progress(song_id) as progress:
+        if kind == "transcribe":
+            out = pipeline.run_transcribe(song, progress)
+            db.save_transcript(song_id, out["lyrics_text"], out["duration_ms"], out["vocals_path"])
+        elif kind == "analyze":
+            out = pipeline.run_analyze(song, progress)
+            db.save_analysis(
+                song_id, out["words"], out["beats_ms"], out["downbeats_ms"], out["bpm"], out["duration_ms"], out["vocals_path"]
+            )
+        else:
+            raise ValueError(f"Unknown job kind: {kind}")
 
 
 async def process(job, token):

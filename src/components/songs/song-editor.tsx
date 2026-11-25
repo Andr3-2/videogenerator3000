@@ -1,15 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, AudioLines, Wand2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, AudioLines, Clapperboard, ListChecks, Pencil, Wand2 } from "lucide-react";
+import { EditableTitle } from "@/components/editable-title";
+import { LyricsCheck } from "@/components/songs/lyrics-check";
+import { SongActions } from "@/components/songs/song-actions";
+import { SongVideos } from "@/components/songs/song-videos";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { parseLyrics, toggleEmphasis } from "@/lib/lyrics";
+import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
-import { StatusBadge, type AnalysisStatus } from "./status-badge";
+import { AnalysisProgress, StatusBadge, type AnalysisStatus } from "./status-badge";
 
 type Word = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean };
 type Song = {
@@ -21,6 +26,9 @@ type Song = {
   lyricsSource: "pasted" | "transcribed" | null;
   analysisStatus: AnalysisStatus;
   analysisError: string | null;
+  analysisProgress: number;
+  analysisStage: string | null;
+  archivedAt: string | null;
   words: Word[];
   beats: { bpm: number | null; beatCount: number; downbeatCount: number } | null;
 };
@@ -42,11 +50,17 @@ export function SongEditor({ id }: { id: string }) {
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false); // a ready song shows the timing check unless this is on
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const lastStatus = useRef<AnalysisStatus | null>(null);
+  usePauseWhenHidden(audioRef);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/songs/${id}`);
     if (!res.ok) return;
     const data: Song = await res.json();
+    if (data.analysisStatus === "ready" && lastStatus.current && lastStatus.current !== "ready") setEditing(false);
+    lastStatus.current = data.analysisStatus;
     setSong(data);
     setText((current) => (dirty ? current : data.lyricsText ?? ""));
   }, [id, dirty]);
@@ -59,7 +73,7 @@ export function SongEditor({ id }: { id: string }) {
   // Poll while the analyzer works on this song.
   useEffect(() => {
     if (!song || !BUSY.includes(song.analysisStatus)) return;
-    const t = setInterval(load, 3000);
+    const t = setInterval(load, 2000);
     return () => clearInterval(t);
   }, [song, load]);
 
@@ -78,6 +92,18 @@ export function SongEditor({ id }: { id: string }) {
     song?.words.forEach((w) => map.set(`${w.lineIndex}-${w.wordIndex}`, w));
     return map;
   }, [song]);
+
+  async function saveTitle(title: string) {
+    if (!song) return;
+    setSong({ ...song, title }); // show it straight away
+    const res = await fetch(`/api/songs/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    if (!res.ok) setMessage((await res.json().catch(() => null))?.error ?? "Could not rename the song.");
+    await load();
+  }
 
   async function patch(body: Record<string, unknown>) {
     setSaving(true);
@@ -123,22 +149,76 @@ export function SongEditor({ id }: { id: string }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold tracking-tight">{song.title}</h1>
+          <EditableTitle value={song.title} onSave={saveTitle} label="Rename song" />
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <StatusBadge status={song.analysisStatus} />
             {song.durationMs ? <span>{formatMs(song.durationMs)}</span> : null}
             {song.beats?.bpm ? <span>· {Math.round(song.beats.bpm)} BPM</span> : null}
           </div>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {song.analysisStatus === "ready" && (
+          <Button variant="outline" onClick={() => setEditing(!editing)}>
+            {editing ? <ListChecks aria-hidden /> : <Pencil aria-hidden />}
+            {editing ? "Back to timing check" : "Edit lyrics or re-analyse"}
+          </Button>
+        )}
+        {song.analysisStatus === "ready" && !song.archivedAt ? (
+          <Link href={`/songs/${id}/make`} className={buttonVariants()}>
+            <Clapperboard aria-hidden /> Make a video
+          </Link>
+        ) : (
+          <Button disabled title={song.archivedAt ? "Restore the song first" : "Analyse the song first"}>
+            <Clapperboard aria-hidden /> Make a video
+          </Button>
+        )}
+        <SongActions songId={id} title={song.title} archived={Boolean(song.archivedAt)} onChanged={load} />
+        </div>
       </div>
 
-      <audio controls preload="metadata" src={`/api/songs/${id}/audio`} className="w-full" />
+      {song.archivedAt && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-secondary px-3 py-2 text-sm">
+          <span>Archived: hidden from the Generate list, and it can&apos;t be used for new videos. Its videos are kept.</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              await fetch(`/api/songs/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: false }) });
+              load();
+            }}
+          >
+            Restore
+          </Button>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        <audio ref={audioRef} controls preload="metadata" src={`/api/songs/${id}/audio`} className="w-full" />
+        {song.analysisStatus === "ready" && (
+          <p className="text-sm text-muted-foreground">
+            Ready: {song.words.length} words timed, {song.beats?.beatCount ?? 0} beats found.
+          </p>
+        )}
+      </div>
 
       {song.analysisStatus === "failed" && song.analysisError && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">Analysis failed: {song.analysisError}</p>
       )}
       {message && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{message}</p>}
 
+      {song.analysisStatus === "ready" && !editing ? (
+        <LyricsCheck
+          words={song.words}
+          audio={audioRef}
+          onSeek={(ms) => {
+            const el = audioRef.current;
+            if (!el) return;
+            el.currentTime = ms / 1000;
+            if (el.paused) el.play().catch(() => undefined);
+          }}
+        />
+      ) : (
+        <>
       <Card>
         <CardHeader>
           <CardTitle>Lyrics</CardTitle>
@@ -194,11 +274,14 @@ export function SongEditor({ id }: { id: string }) {
             </Button>
           </div>
           {busy && (
-            <p className="text-sm text-muted-foreground">
-              {song.analysisStatus === "transcribing"
-                ? "Transcribing on the GPU worker. The lyrics appear here when it's done."
-                : "Isolating vocals, timing each word and finding the beats. This can take a few minutes."}
-            </p>
+            <div className="flex flex-col gap-2 rounded-md border bg-secondary/40 p-3">
+              <AnalysisProgress stage={song.analysisStage} progress={song.analysisProgress} />
+              <p className="text-xs text-muted-foreground">
+                {song.analysisStatus === "transcribing"
+                  ? "The lyrics appear here when it's done. You can leave this page; it keeps going."
+                  : "Separating the vocals, timing each word and finding the beats. You can leave this page; it keeps going."}
+              </p>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -247,13 +330,10 @@ export function SongEditor({ id }: { id: string }) {
           </CardContent>
         </Card>
       )}
-
-      {song.analysisStatus === "ready" && (
-        <p className="text-sm text-muted-foreground">
-          Ready: {song.words.length} words timed, {song.beats?.beatCount ?? 0} beats found. Cutting the part comes in the next build
-          step.
-        </p>
+        </>
       )}
+
+      <SongVideos songId={id} />
     </div>
   );
 }

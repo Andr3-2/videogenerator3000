@@ -1,5 +1,5 @@
-# torch / torchaudio come from the CUDA wheel index in the Dockerfile.
-whisperx>=3.4
+# torch / torchaudio / torchvision come from the CUDA wheel index in the Dockerfile (2.8.0 / 2.8.0 / 0.23.0).
+whisperx==3.8.6
 audio-separator[gpu]>=0.30
 beat-this @ git+https://github.com/CPJKU/beat_this.git
 bullmq>=2.15

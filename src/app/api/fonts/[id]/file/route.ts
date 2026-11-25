@@ -19,6 +19,7 @@ export async function GET(_request: Request, ctx: Ctx) {
     headers: {
       "Content-Type": FONT_TYPES[path.extname(font.filePath).toLowerCase()] ?? "application/octet-stream",
       "Cache-Control": "public, max-age=31536000, immutable",
+      "Access-Control-Allow-Origin": "*", // the renderer loads fonts from another origin
     },
   });
 }

@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn, formatMs } from "@/lib/utils";
+
+type Word = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean };
+
+const HOLD_MS = 150; // keep a word lit a moment after it ends, so short words don't flicker
+
+/**
+ * Karaoke view of the analysed lyrics: while the song plays, the word being sung lights up,
+ * so you can check the timing the analyzer found. Clicking a word jumps the audio there.
+ */
+export function LyricsCheck({
+  words,
+  audio,
+  onSeek,
+}: {
+  words: Word[];
+  audio: React.RefObject<HTMLAudioElement | null>;
+  onSeek: (ms: number) => void;
+}) {
+  const [nowMs, setNowMs] = useState(-1);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  const lines = useMemo(() => {
+    const map = new Map<number, Word[]>();
+    for (const w of words) map.set(w.lineIndex, [...(map.get(w.lineIndex) ?? []), w]);
+    return [...map.entries()].sort(([a], [b]) => a - b).map(([lineIndex, ws]) => ({ lineIndex, words: ws.sort((a, b) => a.wordIndex - b.wordIndex) }));
+  }, [words]);
+
+  // Follow the audio smoothly while it plays (timeupdate alone only fires ~4 times a second).
+  useEffect(() => {
+    const el = audio.current;
+    if (!el) return;
+    let frame = 0;
+    const tick = () => {
+      setNowMs(el.currentTime * 1000);
+      if (!el.paused) frame = requestAnimationFrame(tick);
+    };
+    const start = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(tick);
+    };
+    const once = () => setNowMs(el.currentTime * 1000);
+    el.addEventListener("play", start);
+    el.addEventListener("seeked", once);
+    el.addEventListener("pause", once);
+    if (!el.paused) start();
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("play", start);
+      el.removeEventListener("seeked", once);
+      el.removeEventListener("pause", once);
+    };
+  }, [audio]);
+
+  const activeKey = useMemo(() => {
+    const w = words.find((x) => nowMs >= x.startMs && nowMs < x.endMs + HOLD_MS);
+    return w ? `${w.lineIndex}-${w.wordIndex}` : null;
+  }, [words, nowMs]);
+  const activeLine = useMemo(() => {
+    let line = -1;
+    for (const l of lines) if (l.words[0] && l.words[0].startMs <= nowMs) line = l.lineIndex;
+    return line;
+  }, [lines, nowMs]);
+
+  // Keep the current line in view inside the card.
+  useEffect(() => {
+    if (activeLine < 0) return;
+    const box = scroller.current;
+    const row = box?.querySelector<HTMLElement>(`[data-line="${activeLine}"]`);
+    if (!box || !row) return;
+    const top = row.offsetTop - box.offsetTop;
+    if (top < box.scrollTop || top + row.offsetHeight > box.scrollTop + box.clientHeight) {
+      box.scrollTo({ top: Math.max(top - box.clientHeight / 3, 0), behavior: "smooth" });
+    }
+  }, [activeLine]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Check the timing</CardTitle>
+        <CardDescription>Play the song: the word being sung lights up. Click any word to jump there.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div ref={scroller} className="relative max-h-[420px] overflow-y-auto pr-2">
+          {lines.map((line) => (
+            <div
+              key={line.lineIndex}
+              data-line={line.lineIndex}
+              className={cn(
+                "flex items-baseline gap-4 rounded-md px-2 py-1.5 transition-colors",
+                line.lineIndex === activeLine && "bg-secondary",
+              )}
+            >
+              <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground">{line.words[0] ? formatMs(line.words[0].startMs).split(".")[0] : ""}</span>
+              <div className="flex flex-wrap gap-x-1 gap-y-0.5">
+                {line.words.map((w) => {
+                  const key = `${w.lineIndex}-${w.wordIndex}`;
+                  const active = key === activeKey;
+                  const past = line.lineIndex === activeLine && w.startMs <= nowMs && !active;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onSeek(Math.max(w.startMs - 300, 0))}
+                      title={`${formatMs(w.startMs)} – ${formatMs(w.endMs)}`}
+                      className={cn(
+                        "rounded px-1 text-[17px] leading-relaxed transition-colors",
+                        w.isEmphasis && "font-bold text-yellow-700",
+                        active ? "bg-primary text-primary-foreground" : past ? "text-foreground" : line.lineIndex === activeLine ? "text-muted-foreground" : "",
+                      )}
+                    >
+                      {w.text}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

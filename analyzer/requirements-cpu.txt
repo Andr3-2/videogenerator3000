@@ -1,5 +1,5 @@
 # CPU-only variant (no NVIDIA GPU). torch / torchaudio come from the CPU wheel index in Dockerfile.cpu.
-whisperx>=3.4
+whisperx==3.8.6
 audio-separator[cpu]>=0.30
 beat-this @ git+https://github.com/CPJKU/beat_this.git
 bullmq>=2.15

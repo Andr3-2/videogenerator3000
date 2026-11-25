@@ -50,7 +50,7 @@ def data_path(stored: str) -> str:
 # ---------- Vocals ----------
 
 
-def isolate_vocals(song_id: str, audio_file: str) -> str:
+def isolate_vocals(song_id: str, audio_file: str, progress=None, span: tuple[float, float] = (0.0, 0.5)) -> str:
     """Write the vocal stem to /data/vocals/<id>_vocals.wav and return its stored path."""
     from audio_separator.separator import Separator
 
@@ -62,10 +62,16 @@ def isolate_vocals(song_id: str, audio_file: str) -> str:
         output_format="WAV",
         model_file_dir=os.path.join(DATA_DIR, "models", "separator"),
     )
+    # Loading (and the first-time download) gets the first 15% of this step; separating the rest.
+    split = span[0] + (span[1] - span[0]) * 0.15
+    if progress:
+        progress.step("Loading the vocal model", span[0], split)
     if SEPARATOR_MODEL:
         separator.load_model(model_filename=SEPARATOR_MODEL)
     else:
         separator.load_model()
+    if progress:
+        progress.step("Separating vocals", split, span[1])
     outputs = separator.separate(audio_file, {"Vocals": stem_name})
     del separator
     _free_gpu()
@@ -229,13 +235,17 @@ def detect_beats(audio_file: str) -> tuple[list[int], list[int], float | None]:
 # ---------- The two jobs ----------
 
 
-def run_transcribe(song: dict) -> dict:
+def run_transcribe(song: dict, progress) -> dict:
     import whisperx
 
     audio_file = data_path(song["audio_path"])
-    vocals_path = isolate_vocals(song["id"], audio_file)
+    vocals_path = isolate_vocals(song["id"], audio_file, progress, (0.0, 0.55))
     audio = whisperx.load_audio(data_path(vocals_path))
+    progress.step("Loading Whisper" if "whisper" in _models else "Loading Whisper (first time: downloads ~3 GB)", 0.55, 0.65)
+    _whisper()
+    progress.step("Transcribing lyrics", 0.65, 0.98)
     segments = transcribe(audio, song["language"])
+    progress.step("Saving", 0.98, 1.0)
     return {
         "lyrics_text": transcript_to_lyrics(segments),
         "duration_ms": int(len(audio) / SAMPLE_RATE * 1000),
@@ -243,19 +253,25 @@ def run_transcribe(song: dict) -> dict:
     }
 
 
-def run_analyze(song: dict) -> dict:
+def run_analyze(song: dict, progress) -> dict:
     import whisperx
 
     lyric_words = parse_lyrics(song["lyrics_text"])
     if not lyric_words:
         raise ValueError("The song has no lyrics to time.")
     audio_file = data_path(song["audio_path"])
-    vocals_path = isolate_vocals(song["id"], audio_file)
+    vocals_path = isolate_vocals(song["id"], audio_file, progress, (0.0, 0.45))
     audio = whisperx.load_audio(data_path(vocals_path))
     total = len(audio) / SAMPLE_RATE
+    progress.step("Loading Whisper" if "whisper" in _models else "Loading Whisper (first time: downloads ~3 GB)", 0.45, 0.52)
+    _whisper()
+    progress.step("Listening to the vocals", 0.52, 0.65)
     segments = transcribe(audio, song["language"])
+    progress.step("Timing each word", 0.65, 0.85)
     words = time_lyrics(lyric_words, segments, audio, song["language"], total)
+    progress.step("Finding the beats", 0.85, 0.97)
     beats_ms, downbeats_ms, bpm = detect_beats(audio_file)
+    progress.step("Saving", 0.97, 1.0)
     return {
         "words": words,
         "beats_ms": beats_ms,

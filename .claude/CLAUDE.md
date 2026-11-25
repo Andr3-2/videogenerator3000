@@ -9,3 +9,10 @@ Self-hosted app that turns the artist's songs into captioned vertical music vide
 - Keep `.claude/docs/04-data-model.md` in step with `src/db/schema.ts`, and update the docs when a decision changes.
 - Checks before handing work over: `npx tsc --noEmit`, `npx eslint src`, `npx next build`.
 - Never commit `.env` or API keys; they stay on the user's PC.
+
+## UI conventions (follow these on every screen)
+- **Renaming:** use `EditableTitle` (`src/components/editable-title.tsx`): the title with a small pencil button; clicking turns it into a text box; Enter or clicking away saves straight away, Escape cancels. Renaming saves on its own and never saves other unsaved edits on the page.
+- **Page header:** back link above; title (with its status line under it) on the left, actions on the right, `justify-between`. The main action is the solid button on the far right; secondary actions are outline buttons to its left; rare or destructive actions go in a `⋯` menu.
+- **Long jobs:** a spinner badge with the state, plus a `Progress` bar with the current step and a percentage; poll every 2 s while busy.
+- **Media:** anything that plays (audio, video, previews) pauses when its page is hidden (`usePauseWhenHidden`), because Next keeps left pages mounted.
+- **Destructive actions:** confirm in a dialog that says what depends on the thing, and offers the safer option (e.g. Archive instead).

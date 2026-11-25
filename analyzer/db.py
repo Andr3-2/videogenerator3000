@@ -27,8 +27,16 @@ def get_song(song_id: str) -> dict | None:
 def set_status(song_id: str, status: str, error: str | None = None):
     with connect() as conn:
         conn.execute(
-            "update songs set analysis_status = %s, analysis_error = %s, updated_at = now() where id = %s",
+            "update songs set analysis_status = %s, analysis_error = %s, analysis_stage = null, updated_at = now() where id = %s",
             (status, error, song_id),
+        )
+
+
+def set_progress(song_id: str, stage: str, progress: float):
+    with connect() as conn:
+        conn.execute(
+            "update songs set analysis_stage = %s, analysis_progress = %s where id = %s",
+            (stage, progress, song_id),
         )
 
 
@@ -36,7 +44,8 @@ def save_transcript(song_id: str, lyrics_text: str, duration_ms: int, vocals_pat
     with connect() as conn:
         conn.execute(
             """update songs set lyrics_text = %s, lyrics_source = 'transcribed', duration_ms = %s,
-               vocals_path = %s, analysis_status = 'awaiting_review', analysis_error = null, updated_at = now()
+               vocals_path = %s, analysis_status = 'awaiting_review', analysis_error = null,
+               analysis_progress = 1, analysis_stage = null, updated_at = now()
                where id = %s""",
             (lyrics_text, duration_ms, vocals_path, song_id),
         )
@@ -65,6 +74,6 @@ def save_analysis(song_id: str, words: list[dict], beats_ms: list[int], downbeat
             )
             conn.execute(
                 """update songs set analysis_status = 'ready', analysis_error = null, duration_ms = %s,
-                   vocals_path = %s, updated_at = now() where id = %s""",
+                   vocals_path = %s, analysis_progress = 1, analysis_stage = null, updated_at = now() where id = %s""",
                 (duration_ms, vocals_path, song_id),
             )

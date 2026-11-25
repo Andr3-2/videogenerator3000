@@ -6,7 +6,7 @@ Fifteen Postgres tables hold everything the app knows. The same model is written
 
 | Table        | Holds                                  | Key fields |
 |--------------|----------------------------------------|------------|
-| `songs`      | One uploaded song                      | title, audio file, duration, language (default `en`), lyrics text (line breaks = caption lines), lyrics source (pasted / transcribed), analysis status, vocals file, last build choices |
+| `songs`      | One uploaded song                      | title, audio file, duration, language (default `en`), lyrics text (line breaks = caption lines), lyrics source (pasted / transcribed), analysis status, progress (0–1) and current step while it runs, vocals file, last build choices, archived (date) |
 | `song_words` | One sung word with its timing          | song, line and word number, text, start and end (ms), emphasis yes/no |
 | `song_beats` | The beat grid of a song                | song, tempo (BPM), beat times, downbeat times |
 | `song_parts` | A saved part of a song, e.g. "Chorus 1" | song, name, start and end (ms) |
@@ -18,27 +18,31 @@ Analysis status runs: `uploaded` → `transcribing` (only without pasted lyrics)
 | Table            | Holds                          | Key fields |
 |------------------|--------------------------------|------------|
 | `moods`          | A mood tag                     | name (unique), default yes/no (Dark, Energetic, Dreamy, Calm) |
-| `clips`          | One clip, stored at 1080 × 1920 | source (upload / watched folder / Pexels / Pixabay), source id and link, author, original size, fit (crop / blur), crop position, file, thumbnail, duration |
+| `clips`          | One clip, stored at 1080 × 1920 | name, source (upload / watched / pexels / pixabay / youtube), source id (unique per source; YouTube: video id @ start), page and download links, author and link, YouTube part (start and end) and licence, original size, length and file (shared by clips cut from it), source yes/no (a clip cut into pieces; holds them and isn't used in videos), parent source and the part of its original used, pending cut (a YouTube source still downloading), fit (crop / blur), crop position, converted file, thumbnail, duration, processing status, progress and error, created |
 | `clip_moods`     | Which moods a clip has         | clip, mood |
 | `fonts`          | A caption font                 | name, CSS family, file (for uploads), preset yes/no |
-| `caption_styles` | A named caption style          | name, font, settings JSON (`CaptionSettings` in `src/lib/caption-settings.ts`): Font settings, emphasis (size ×, colour, pop), motion (appear, placement, lines, highlight colour, height) |
-| `recipes`        | Saved build choices            | name, moods, caption styles, pacing, mode, batch size |
+| `caption_styles` | A named caption style          | name, font, settings JSON (`CaptionSettings` in `src/lib/caption-settings.ts`): Font settings (letter case: as written / ALL CAPS / all lower / Title Case; bold, italic, underline; box behind words), emphasis (on/off, size ×, colour, pop, its own bold/italic/underline), motion (appear, placement, lines, highlight colour, height) |
+| `recipes`        | Saved build choices            | name, moods, caption styles, pacing (cut pace), mode, batch size, created |
 
 ## Builds, videos and posting
 
 | Table              | Holds                        | Key fields |
 |--------------------|------------------------------|------------|
-| `builds`           | One press of "Build"         | song, part (and its start/end at the time), mode (batch / single), single mode (auto / step), batch size, moods, caption styles, pacing, status |
-| `videos`           | One rendered video           | build, number in the batch, video spec (everything Remotion needs: clips with in/out points, style, words), render status, MP4 file, overlay warnings, favourite yes/no |
+| `builds`           | One press of "Build"         | song (empty once the song is deleted and its videos kept), song title kept for that case, part (and its start/end at the time), mode (batch / single), single mode (auto / step), batch size, moods, caption styles, pacing, status |
+| `videos`           | One rendered video           | build, number in the batch, video spec (everything Remotion needs: clips with in/out points, style, its part of the song when a batch uses several parts), render status and progress, error, MP4 file, overlay warnings, favourite yes/no, created |
 | `posts`            | One video on one platform    | video, platform, post text, YouTube title, scheduled time, status (scheduled / sending / sent / failed), Buffer post id, public link (if Buffer gives one), error |
 | `metric_snapshots` | A post's numbers on one day  | post, date, reach, impressions, views, likes, comments, shares, saves, follows (empty where the platform doesn't report it) |
-| `settings`         | App settings                 | Buffer key and channel ids, Pexels and Pixabay keys, folders, default platforms, and each platform's posting rhythm (days between posts and time) |
+| `settings`         | App settings                 | Buffer key and channel ids, Pexels, Pixabay and YouTube keys, folders, default platforms, and each platform's posting rhythm (days between posts and time) |
 
 ## How they link
 
 - A **song** has many words, one beat grid, many parts and many builds.
 - A **build** has many videos; a **video** has one post per platform it goes to; a **post** has one snapshot per day.
 - **Clips** and **moods** are many-to-many through `clip_moods`. Builds and recipes store the mood and style ids they use.
-- Deleting a song deletes its words, beats, parts, builds and videos; posts already sent stay (their numbers are kept).
+- **Archiving** a song only sets `archived_at`: it leaves the Generate list and can't be used for new builds; everything else stays.
+- **Deleting** a song always deletes its words, beats, parts and audio files, and asks what to do with its videos:
+  - *keep*: the builds stay with `song_id` empty and `song_title` set, so the MP4s remain playable, downloadable and postable (but can't be re-rendered);
+  - *delete*: builds, videos and MP4 files go too, and posts not sent yet are cancelled.
+  Posts already sent stay either way (their numbers are kept).
 
 Schedules are not a table of their own: choosing "every 2 days at 20:00" creates the `posts` rows with their dates straight away, and the scheduler sends each one when its time comes. That way the calendar is simply a view of `posts`.
