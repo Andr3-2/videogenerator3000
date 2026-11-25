@@ -30,6 +30,15 @@ services:
       - web
     restart: unless-stopped
 
+  # A Cloudflare quick tunnel: gives the worker's video server (signed MP4 links only) a public https address,
+  # because Buffer downloads each video from a link when it posts. Free, no account; the address changes on restart.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "--url", "http://worker:3200"]
+    depends_on:
+      - worker
+    restart: unless-stopped
+
   analyzer:
     build: ./analyzer
     env_file: .env

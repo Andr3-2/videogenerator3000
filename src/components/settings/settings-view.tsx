@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { BufferSettings } from "./buffer-settings";
 
 type Keys = { pexels: string | null; pixabay: string | null; youtube: string | null };
 type Mood = { id: string; name: string; isDefault: boolean; clips: number };
@@ -17,16 +18,11 @@ export function SettingsView() {
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">Keys are stored only in the database on this PC.</p>
       </div>
+      <BufferSettings />
       <StockKeys />
       <WatchedFolder />
       <Moods />
       <Recipes />
-      <Card>
-        <CardHeader>
-          <CardTitle>Buffer</CardTitle>
-          <CardDescription>Your Buffer key, channels and posting defaults arrive with posting, in build step 6.</CardDescription>
-        </CardHeader>
-      </Card>
     </div>
   );
 }

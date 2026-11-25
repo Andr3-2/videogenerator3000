@@ -8,6 +8,7 @@ import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn } from "@/lib/utils";
 import { CaptionVideo, type ClipShot } from "@/remotion/caption-video";
 import { FRAME, sampleWords, type CaptionWord } from "@/remotion/timeline";
+import { PlayerSurface } from "@/components/player-surface";
 import { Toggle } from "./controls";
 import { PlatformOverlay } from "./platform-overlay";
 
@@ -38,11 +39,14 @@ export function CaptionPreview({
   font,
   source,
   className,
+  fitHeight,
 }: {
   style: CaptionSettings;
   font: CaptionFont;
   source: PreviewSource;
   className?: string;
+  /** Shrink the player so the whole page fits the window's height (the caption designer). */
+  fitHeight?: boolean;
 }) {
   const [platform, setPlatform] = useState<PlatformId | null>("tiktok");
   const [zones, setZones] = useState(false);
@@ -78,7 +82,14 @@ export function CaptionPreview({
         <Toggle label="Safe zones" checked={zones} onChange={setZones} />
         <Toggle label="Light background" checked={background === "light"} onChange={(v) => setBackground(v ? "light" : "dark")} />
       </div>
-      <div className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-xl border bg-black shadow-sm">
+      <PlayerSurface
+        target={playerRef}
+        className={cn(
+          "mx-auto w-full max-w-[360px] cursor-pointer overflow-hidden rounded-xl border bg-black shadow-sm",
+          // 9:16 at the height left under the page header, preview options and warning line.
+          fitHeight && "min-[1100px]:max-w-[min(360px,calc((100vh-360px)*9/16))]",
+        )}
+      >
         <Player
           ref={playerRef}
           component={CaptionVideo}
@@ -97,7 +108,7 @@ export function CaptionPreview({
           acknowledgeRemotionLicense
         />
         <PlatformOverlay platform={platform} zones={zones} />
-      </div>
+      </PlayerSurface>
     </div>
   );
 }

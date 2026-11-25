@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Download, Plus, RotateCcw, Star, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download, Plus, RotateCcw, Send, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,6 +8,9 @@ import { PlatformOverlay } from "@/components/captions/platform-overlay";
 import { Toggle } from "@/components/captions/controls";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
+import { PlayerSurface } from "@/components/player-surface";
+import { PostDialog } from "@/components/posting/post-dialog";
+import { PostItem, type PostRow } from "@/components/posting/post-items";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 
@@ -30,6 +33,10 @@ type Video = {
   index: number;
   batchSize: number | null;
   isFavourite: boolean;
+  prevId: string | null;
+  nextId: string | null;
+  position: number;
+  count: number;
 };
 
 export function VideoView({ id }: { id: string }) {
@@ -41,10 +48,13 @@ export function VideoView({ id }: { id: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   usePauseWhenHidden(videoRef);
 
+  const [posts, setPosts] = useState<PostRow[]>([]);
+  const [posting, setPosting] = useState(false);
   const load = useCallback(async () => {
-    const res = await fetch(`/api/videos/${id}`);
+    const [res, p] = await Promise.all([fetch(`/api/videos/${id}`), fetch(`/api/posts?videoId=${id}`)]);
     if (!res.ok) return setMissing(true);
     setVideo(await res.json());
+    if (p.ok) setPosts(await p.json());
   }, [id]);
 
   useEffect(() => {
@@ -54,11 +64,12 @@ export function VideoView({ id }: { id: string }) {
 
   // Poll while the render is waiting or running.
   const busy = video?.status === "queued" || video?.status === "running";
+  const postsMoving = posts.some((p) => p.status === "sending" || p.status === "scheduled");
   useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(load, 2000);
+    if (!busy && !postsMoving) return;
+    const t = setInterval(load, busy ? 2000 : 15_000);
     return () => clearInterval(t);
-  }, [busy, load]);
+  }, [busy, postsMoving, load]);
 
   if (missing) return <p className="text-sm text-muted-foreground">This video doesn&apos;t exist any more.</p>;
   if (!video) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -126,12 +137,23 @@ export function VideoView({ id }: { id: string }) {
                 </div>
                 <Toggle label="Safe zones" checked={zones} onChange={setZones} />
               </div>
-              <div className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-xl border bg-black shadow-sm">
+              <PlayerSurface
+                target={videoRef}
+                className="mx-auto w-full max-w-[360px] cursor-pointer overflow-hidden rounded-xl border bg-black shadow-sm"
+                onPrev={video.prevId ? () => router.push(`/videos/${video.prevId}`) : undefined}
+                onNext={video.nextId ? () => router.push(`/videos/${video.nextId}`) : undefined}
+                prevLabel="Previous video"
+                nextLabel="Next video"
+              >
                 {/* The overlay is drawn over the player only; it is not in the MP4. */}
                 <video ref={videoRef} src={`/api/videos/${id}/file`} className="block aspect-[9/16] w-full" autoPlay loop playsInline controls={!platform} />
                 <PlatformOverlay platform={platform} zones={zones} />
-              </div>
-              {platform && <p className="text-center text-xs text-muted-foreground">Choose &ldquo;No overlay&rdquo; for the player controls and sound.</p>}
+              </PlayerSurface>
+              <p className="text-center text-xs text-muted-foreground">
+                {video.count > 1 && `Video ${video.position} of ${video.count} · ← → to move between them · `}
+                Click or Space to pause, scroll on the video for volume
+                {platform ? ". Choose “No overlay” for the player controls." : "."}
+              </p>
             </>
           ) : video.status === "failed" ? (
             <div className="flex aspect-[9/16] w-full max-w-[360px] flex-col items-center justify-center gap-3 self-center rounded-xl border bg-card p-6 text-center">
@@ -157,12 +179,15 @@ export function VideoView({ id }: { id: string }) {
 
         <div className="flex min-w-[260px] flex-[1_1_280px] flex-col gap-3">
           <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setPosting(true)} disabled={!video.hasFile}>
+              <Send aria-hidden /> Post…
+            </Button>
             {video.hasFile ? (
-              <a href={`/api/videos/${id}/file?download=1`} className={buttonVariants()}>
+              <a href={`/api/videos/${id}/file?download=1`} className={buttonVariants({ variant: "outline" })}>
                 <Download aria-hidden /> Download MP4
               </a>
             ) : (
-              <Button disabled>
+              <Button variant="outline" disabled>
                 <Download aria-hidden /> Download MP4
               </Button>
             )}
@@ -201,7 +226,25 @@ export function VideoView({ id }: { id: string }) {
           ) : (
             <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">No caption sits behind TikTok, Instagram or YouTube buttons.</p>
           )}
-          <p className="text-sm text-muted-foreground">Posting to Instagram, YouTube and TikTok arrives in build step 6. For now, download the MP4.</p>
+          <div className="flex flex-col gap-2">
+            <h2 className="text-sm font-semibold">Posts</h2>
+            {posts.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Not posted yet. Post… sends it to Instagram, YouTube and TikTok through Buffer, now or on a schedule.</p>
+            ) : (
+              posts.map((p) => <PostItem key={p.id} post={p} onChanged={load} />)
+            )}
+          </div>
+          {posting && (
+            <PostDialog
+              videos={[{ id, index: video.index }]}
+              songTitle={video.songTitle ?? video.song?.title ?? null}
+              onClose={() => setPosting(false)}
+              onPosted={() => {
+                setPosting(false);
+                load();
+              }}
+            />
+          )}
         </div>
       </div>
     </div>

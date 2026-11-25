@@ -9,6 +9,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { cn, formatMs } from "@/lib/utils";
+import { PlayerSurface } from "@/components/player-surface";
+import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { CutClip } from "./cut-clip";
 import { FramingEditor, type Framing } from "./framing-editor";
 import { MoodPicker, type Mood } from "./mood-picker";
@@ -280,6 +282,8 @@ export function ClipDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [cutting, setCutting] = useState(false);
+  const clipVideo = useRef<HTMLVideoElement>(null);
+  usePauseWhenHidden(clipVideo);
   const reframed = framing.fit !== clip.fit || Math.abs(framing.cropX - clip.cropX) > 0.001;
 
   async function save() {
@@ -309,12 +313,26 @@ export function ClipDialog({
     );
 
   return (
-    <Dialog open onClose={onClose} title={clip.name ?? "Clip"} className="w-[min(46rem,calc(100vw-2rem))]">
-      <div className="flex flex-wrap items-start gap-5">
+    <Dialog open onClose={onClose} title={clip.name ?? "Clip"} className="w-[min(68rem,calc(100vw-2rem))]">
+      <div className="flex flex-wrap items-start gap-6">
+        {/* As tall as the window allows, at 9:16. */}
         {clip.status === "done" ? (
-          <video src={`/api/clips/${clip.id}/file`} className="aspect-[9/16] w-44 shrink-0 rounded-lg border bg-black object-cover" autoPlay muted loop playsInline controls />
+          <PlayerSurface target={clipVideo} className="shrink-0 self-start">
+            <video
+              ref={clipVideo}
+              src={`/api/clips/${clip.id}/file`}
+              className="block aspect-[9/16] h-[min(68vh,42rem)] max-w-[calc(100vw-4rem)] rounded-lg border bg-black object-cover"
+              autoPlay
+              muted
+              loop
+              playsInline
+              controls
+            />
+          </PlayerSurface>
         ) : (
-          <div className="flex aspect-[9/16] w-44 shrink-0 items-center justify-center rounded-lg border bg-zinc-900 text-sm text-white/70">Not ready yet</div>
+          <div className="flex aspect-[9/16] h-[min(68vh,42rem)] shrink-0 items-center justify-center self-start rounded-lg border bg-zinc-900 text-sm text-white/70">
+            Not ready yet
+          </div>
         )}
         <div className="flex min-w-60 flex-1 flex-col gap-5">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

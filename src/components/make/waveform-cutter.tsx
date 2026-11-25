@@ -2,6 +2,7 @@
 
 import { Magnet, Pause, Play, Repeat, ZoomIn } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { onSpaceKey } from "@/components/player-surface";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import { Button } from "@/components/ui/button";
@@ -126,6 +127,27 @@ export function WaveformCutter({
       /* the audio is still loading: the next change zooms */
     }
   }, [zoom, ready]);
+
+  // Space plays or pauses the part; ← / → jump 5 s (not while typing).
+  useEffect(
+    () =>
+      onSpaceKey(
+        () => togglePlayRef.current(),
+        (e) => {
+          const w = ws.current;
+          if (!w || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+          if ((e.target as HTMLInputElement | null)?.type === "range") return; // the zoom slider uses arrows
+          e.preventDefault();
+          const t = w.getCurrentTime() + (e.key === "ArrowLeft" ? -5 : 5);
+          w.setTime(Math.min(Math.max(t, 0), w.getDuration() || t));
+        },
+      ),
+    [],
+  );
+  const togglePlayRef = useRef(() => {});
+  useEffect(() => {
+    togglePlayRef.current = togglePlay;
+  });
 
   function togglePlay() {
     const w = ws.current;

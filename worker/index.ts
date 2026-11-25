@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import IORedis from "ioredis";
 import { db, schema } from "../src/db";
 import { processClip, scanWatchedFolder, updateYtDlp } from "./clips";
+import { startMediaServer } from "./media-server";
+import { postingRound, recoverPosts } from "./posting";
 import { RenderCancelled, renderVideo } from "./render";
 
 const connection = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null });
@@ -70,15 +72,7 @@ const clips = new Worker(
   { connection, concurrency: 1, lockDuration: 300_000 },
 );
 
-const publish = new Worker(
-  "publish",
-  async (job) => {
-    throw new Error(`Posting is not built yet (job ${job.id}). It arrives in build step 6.`);
-  },
-  { connection, concurrency: 1 },
-);
-
-for (const w of [render, clips, publish]) {
+for (const w of [render, clips]) {
   w.on("failed", (job, err) => console.error(`[${w.name}] job ${job?.id} failed: ${err.message}`));
 }
 
@@ -87,11 +81,29 @@ const watchTimer = setInterval(() => scanWatchedFolder().catch((err) => console.
 scanWatchedFolder().catch((err) => console.error(`[watch] ${err.message}`));
 updateYtDlp();
 
-console.log("Node worker started: waiting for render, clip and publish jobs.");
+// Posting: the public video server (reached through the tunnel) and the scheduler, every 30 seconds.
+const media = startMediaServer();
+let posting = false;
+const postingTimer = setInterval(async () => {
+  if (posting) return; // a slow round (Buffer taking its time) doesn't overlap the next
+  posting = true;
+  try {
+    await postingRound();
+  } catch (err) {
+    console.error(`[posting] ${err instanceof Error ? err.message : err}`);
+  } finally {
+    posting = false;
+  }
+}, Number(process.env.POSTING_ROUND_MS) || 30_000);
+recoverPosts().catch((err) => console.error(`[posting] ${err.message}`));
+
+console.log("Node worker started: renders, clips, the watched folder and posting.");
 
 async function shutdown() {
   clearInterval(watchTimer);
-  await Promise.all([render.close(), clips.close(), publish.close()]);
+  clearInterval(postingTimer);
+  media.close();
+  await Promise.all([render.close(), clips.close()]);
   await connection.quit();
   process.exit(0);
 }

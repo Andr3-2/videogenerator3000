@@ -169,7 +169,9 @@ export function StyleDesigner({ id }: { id: string }) {
       </div>
       {message && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{message}</p>}
 
-      <div className="flex flex-wrap items-start gap-6">
+      {/* Side by side, the settings card is exactly as tall as the preview column and scrolls inside, so the page
+          itself doesn't scroll. `contain: size` stops the card's content from making the row taller. */}
+      <div className="flex flex-wrap items-start gap-6 min-[1100px]:items-stretch">
         {/* Preview */}
         <div className="flex min-w-[300px] flex-[1_1_380px] flex-col gap-3">
           <div className="flex items-center gap-2 text-sm">
@@ -190,7 +192,7 @@ export function StyleDesigner({ id }: { id: string }) {
               ))}
             </select>
           </div>
-          <CaptionPreview style={s} font={font} source={source} />
+          <CaptionPreview style={s} font={font} source={source} fitHeight />
           {songs.length === 0 && (
             <p className="text-xs text-muted-foreground">Analyse a song to preview the style with its real lyrics and audio.</p>
           )}
@@ -198,7 +200,7 @@ export function StyleDesigner({ id }: { id: string }) {
         </div>
 
         {/* Settings */}
-        <Card className="min-w-[300px] flex-[1_1_360px]">
+        <Card className="min-w-[300px] flex-[1_1_360px] min-[1100px]:overflow-y-auto min-[1100px]:[contain:size]">
           <CardContent className="flex flex-col gap-5 pt-5">
             <div role="tablist" aria-label="Style settings" className="flex gap-1 border-b">
               {(["font", "emphasis", "motion"] as Panel[]).map((p) => (

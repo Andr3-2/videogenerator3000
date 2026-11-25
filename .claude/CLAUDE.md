@@ -15,4 +15,6 @@ Self-hosted app that turns the artist's songs into captioned vertical music vide
 - **Page header:** back link above; title (with its status line under it) on the left, actions on the right, `justify-between`. The main action is the solid button on the far right; secondary actions are outline buttons to its left; rare or destructive actions go in a `⋯` menu.
 - **Long jobs:** a spinner badge with the state, plus a `Progress` bar with the current step and a percentage; poll every 2 s while busy.
 - **Media:** anything that plays (audio, video, previews) pauses when its page is hidden (`usePauseWhenHidden`), because Next keeps left pages mounted.
+- **Players:** wrap every video preview in `PlayerSurface` (`src/components/player-surface.tsx`): click or Space plays/pauses, scrolling inside it changes the volume, and ← / → move to the previous/next item when there is one, otherwise skip 5 s. Other Space shortcuts use `onSpaceKey` so they don't fire while typing.
+- **Layout:** the sidebar stays put while the page scrolls. Long settings panels next to a preview scroll on their own so the preview stays in view.
 - **Destructive actions:** confirm in a dialog that says what depends on the thing, and offers the safer option (e.g. Archive instead).

@@ -32,7 +32,7 @@ Analysis status runs: `uploaded` → `transcribing` (only without pasted lyrics)
 | `videos`           | One rendered video           | build, number in the batch, video spec (everything Remotion needs: clips with in/out points, style, its part of the song when a batch uses several parts), render status and progress, error, MP4 file, overlay warnings, favourite yes/no, created |
 | `posts`            | One video on one platform    | video, platform, post text, YouTube title, scheduled time, status (scheduled / sending / sent / failed), Buffer post id, public link (if Buffer gives one), error |
 | `metric_snapshots` | A post's numbers on one day  | post, date, reach, impressions, views, likes, comments, shares, saves, follows (empty where the platform doesn't report it) |
-| `settings`         | App settings                 | Buffer key and channel ids, Pexels, Pixabay and YouTube keys, folders, default platforms, and each platform's posting rhythm (days between posts and time) |
+| `settings`         | App settings                 | Buffer key and channels, Pexels, Pixabay and YouTube keys, the secret that signs public video links, and per platform: channel, on by default, posting rhythm (days between posts and time) and last caption |
 
 ## How they link
 

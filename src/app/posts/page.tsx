@@ -1,5 +1,6 @@
-import { ComingLater } from "@/components/coming-later";
+import { PostsView } from "@/components/posting/posts-view";
 
-export default function Page() {
-  return <ComingLater title="Posts" step="step 6" />;
+// Every post: upcoming, failed and posted.
+export default function PostsPage() {
+  return <PostsView />;
 }

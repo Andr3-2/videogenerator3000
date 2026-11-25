@@ -104,7 +104,7 @@ Buffer feeds the dashboard: its API returns metrics for each post through the pe
 
 Open questions:
 
-- [ ] Does the API return the public link to each live post? If not, link to Buffer.
+- [x] Does the API return the public link to each live post? Yes: `Post.externalLink`, saved as the post's public link once it's sent.
 - [ ] Buffer marks its metrics queries "Experimental": check them with the first real posts.
 
 ## 6. Settings decided

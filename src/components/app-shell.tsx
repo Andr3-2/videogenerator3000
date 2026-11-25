@@ -32,7 +32,11 @@ function NavLinks() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-wrap">
-      <nav aria-label="Main" className="flex flex-[1_1_200px] flex-col gap-1 border-r bg-card px-4 py-6 md:max-w-60">
+      {/* On wide screens the menu stays in place while the page scrolls. */}
+      <nav
+        aria-label="Main"
+        className="flex flex-[1_1_200px] flex-col gap-1 border-r bg-card px-4 py-6 md:sticky md:top-0 md:h-screen md:max-w-60 md:self-start md:overflow-y-auto"
+      >
         <div className="px-3 pb-5 text-[15px] font-extrabold leading-tight tracking-wide">VIDEO GENERATOR 3000</div>
         <Suspense
           fallback={nav.map((item) => (

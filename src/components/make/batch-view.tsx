@@ -1,11 +1,13 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, CircleStop, Download, Layers, MoreHorizontal, Plus, RotateCcw, Star, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CircleStop, Download, Layers, MoreHorizontal, Plus, RotateCcw, Send, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlatformOverlay } from "@/components/captions/platform-overlay";
 import { Toggle } from "@/components/captions/controls";
+import { PostDialog } from "@/components/posting/post-dialog";
+import { PostChips, type PostRow } from "@/components/posting/post-items";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -59,12 +61,16 @@ export function BatchView({ id }: { id: string }) {
   const [confirm, setConfirm] = useState<null | "rest" | "all" | Video>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false); // the cancel dialog is open
+  const [posting, setPosting] = useState(false);
+  const [posts, setPosts] = useState<PostRow[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const [deleteFinished, setDeleteFinished] = useState(false);
   const [stopping, setStopping] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/builds/${id}`);
+    const [res, p] = await Promise.all([fetch(`/api/builds/${id}`), fetch(`/api/posts?build=${id}`)]);
     setBatch(res.ok ? await res.json() : null);
+    if (p.ok) setPosts(await p.json());
   }, [id]);
   useEffect(() => {
     const t = setTimeout(load, 0);
@@ -72,11 +78,13 @@ export function BatchView({ id }: { id: string }) {
   }, [load]);
 
   const working = batch?.videos.some(busy) ?? false;
+  // Scheduled and sending posts change status on their own (the worker sends them): follow them too, more slowly.
+  const postsMoving = posts.some((p) => p.status === "sending" || p.status === "scheduled");
   useEffect(() => {
-    if (!working) return;
-    const t = setInterval(load, 2000);
+    if (!working && !postsMoving) return;
+    const t = setInterval(load, working ? 2000 : 15_000);
     return () => clearInterval(t);
-  }, [working, load]);
+  }, [working, postsMoving, load]);
 
   if (batch === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (batch === null)
@@ -178,14 +186,21 @@ export function BatchView({ id }: { id: string }) {
             </Link>
           )}
           {starred.some((v) => v.hasFile) ? (
-            <a href={`/api/builds/${id}/download?favourites=1`} className={buttonVariants()}>
-              <Download aria-hidden /> Download starred ({starred.filter((v) => v.hasFile).length})
+            <a href={`/api/builds/${id}/download?favourites=1`} className={buttonVariants({ variant: "outline" })}>
+              <Download aria-hidden /> Download starred
             </a>
           ) : (
-            <a href={`/api/builds/${id}/download`} className={cn(buttonVariants(), !done && "pointer-events-none opacity-50")} aria-disabled={!done}>
-              <Download aria-hidden /> Download all{done ? ` (${done})` : ""}
+            <a
+              href={`/api/builds/${id}/download`}
+              className={cn(buttonVariants({ variant: "outline" }), !done && "pointer-events-none opacity-50")}
+              aria-disabled={!done}
+            >
+              <Download aria-hidden /> Download all
             </a>
           )}
+          <Button onClick={() => setPosting(true)} disabled={!starred.some((v) => v.hasFile)} title={starred.length ? undefined : "Star the videos to post first"}>
+            <Send aria-hidden /> Post starred{starred.some((v) => v.hasFile) ? ` (${starred.filter((v) => v.hasFile).length})` : ""}
+          </Button>
         </div>
       </div>
 
@@ -253,10 +268,32 @@ export function BatchView({ id }: { id: string }) {
                 onRetry={() => retry(v)}
                 onDelete={() => setConfirm(v)}
                 canRetry={Boolean(batch.song)}
+                posts={posts.filter((p) => p.videoId === v.id)}
               />
             </li>
           ))}
         </ul>
+      )}
+
+      {notice && (
+        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          {notice}{" "}
+          <Link href="/calendar" className="font-medium underline">
+            Open the calendar
+          </Link>
+        </p>
+      )}
+      {posting && (
+        <PostDialog
+          videos={starred.filter((v) => v.hasFile).map((v) => ({ id: v.id, index: v.index }))}
+          songTitle={batch.songTitle}
+          onClose={() => setPosting(false)}
+          onPosted={(n) => {
+            setPosting(false);
+            setNotice(`${n} post${n === 1 ? "" : "s"} scheduled.`);
+            load();
+          }}
+        />
       )}
 
       {cancelling && (
@@ -339,6 +376,7 @@ function WallCard({
   onRetry,
   onDelete,
   canRetry,
+  posts,
 }: {
   video: Video;
   platform: PlatformId | null;
@@ -348,6 +386,7 @@ function WallCard({
   onRetry: () => void;
   onDelete: () => void;
   canRetry: boolean;
+  posts: PostRow[];
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   usePauseWhenHidden(ref);
@@ -434,6 +473,7 @@ function WallCard({
           </button>
         )}
       </div>
+      <PostChips posts={posts} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { parseLyrics, toggleEmphasis } from "@/lib/lyrics";
+import { useMediaShortcuts } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { AnalysisProgress, StatusBadge, type AnalysisStatus } from "./status-badge";
@@ -54,6 +55,7 @@ export function SongEditor({ id }: { id: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const lastStatus = useRef<AnalysisStatus | null>(null);
   usePauseWhenHidden(audioRef);
+  useMediaShortcuts(audioRef); // Space plays/pauses, ← / → jump 5 s
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/songs/${id}`);

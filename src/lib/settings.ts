@@ -2,7 +2,17 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 // App settings live in the settings table on this PC (key -> JSON value).
-export type SettingKey = "stock.pexelsKey" | "stock.pixabayKey" | "stock.youtubeKey";
+export type SettingKey =
+  | "stock.pexelsKey"
+  | "stock.pixabayKey"
+  | "stock.youtubeKey"
+  | "buffer.key"
+  // The Instagram / YouTube / TikTok channels Buffer found, saved when the key is tested.
+  | "buffer.channels"
+  // Which channel posts to each platform, whether it's on by default, and its rhythm.
+  | "posting.defaults"
+  // Secret for signing the public video links Buffer downloads from.
+  | "media.secret";
 
 export async function getSetting<T = string>(key: SettingKey): Promise<T | null> {
   const row = await db.query.settings.findFirst({ where: eq(schema.settings.key, key) });

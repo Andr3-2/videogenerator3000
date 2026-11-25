@@ -2,7 +2,7 @@ import { Queue } from "bullmq";
 import IORedis from "ioredis";
 
 // Queue names are shared with the workers: keep them in step with worker/index.ts and analyzer/main.py.
-export const QUEUES = { analysis: "analysis", render: "render", clips: "clips", publish: "publish" } as const;
+export const QUEUES = { analysis: "analysis", render: "render", clips: "clips" } as const;
 
 export type AnalysisJob = { songId: string; kind: "transcribe" | "analyze" };
 export type RenderJob = { videoId: string };

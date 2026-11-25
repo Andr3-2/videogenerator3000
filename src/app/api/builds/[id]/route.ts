@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { cancelUnsentPosts } from "@/lib/posts";
 import { safeDataPath } from "@/lib/storage";
 import { isUuid } from "@/lib/utils";
 
@@ -63,6 +64,7 @@ export async function DELETE(request: Request, ctx: Ctx) {
   const videos = await db.select().from(schema.videos).where(eq(schema.videos.buildId, id));
   if (!videos.length) return notFound();
   const doomed = videos.filter((v) => v.status !== "running" && (which === "all" || !v.isFavourite));
+  await cancelUnsentPosts(doomed.map((v) => v.id)); // posts not sent yet go with their videos
   if (doomed.length) await db.delete(schema.videos).where(inArray(schema.videos.id, doomed.map((v) => v.id)));
   await Promise.all(doomed.filter((v) => v.filePath).map((v) => rm(safeDataPath(v.filePath!), { force: true })));
   const left = videos.length - doomed.length;

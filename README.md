@@ -10,6 +10,7 @@ Turns your songs into captioned vertical videos (1080×1920) and posts them thro
 3. **Single video:** from an analysed song, **Make a video**: cut the part on the waveform (handles snap to lyric lines and downbeats), choose auto or step by step and a caption style, and the worker renders a 1080 × 1920 MP4 with Remotion. Download it from the video page. Pick footage moods in the Look step and the video cuts between your clips on the beat.
 4. **Clip library:** upload clips, drop them in the watched folder, or search Pexels, Pixabay and YouTube (or paste a YouTube link) and keep the ones you like. Tag each with moods. Any shape is converted to 1080 × 1920: crop to fill (choose the crop position) or fit with blurred edges. Cut a long clip (or a whole YouTube video, up to 15 minutes) into 5, 10 or 15-second clips: it becomes a source in the Library, with a page holding all its clips.
 5. **Batches:** in Make a video, choose **Batch of videos** (5 to 20), tick several caption styles and a cut pace, and the app renders that many different versions one after another. The results wall shows them all with the app overlays: star the keepers, delete the rest, download the starred ones as a ZIP. Tick several saved parts in step 1 and the batch spreads its videos across them. Save your choices as a **recipe** to reuse them.
+6. **Posting:** post starred videos from a batch's results wall, or one from its video page, to Instagram (Reels), YouTube (Shorts) and TikTok through Buffer: now, or on a rhythm per platform (every 1, 2, 3, 4 or 7 days at a time you choose), with a caption per platform and a YouTube title. The **Calendar** and **Posts** pages show what's scheduled, posted and failed; move, retry or remove posts there.
 
 **Watched folder:** put clips in the `watch` folder in this project (or set `WATCH_DIR` in `.env` to another folder). They're imported within a minute, without moods; tag them in the Library.
 
@@ -17,14 +18,17 @@ Turns your songs into captioned vertical videos (1080×1920) and posts them thro
 
 **YouTube:** for a key, open Google Cloud, create a project, turn on "YouTube Data API v3" and create an API key (about 100 searches a day for free). Pasting a link works without a key. Only the part you choose (up to 60 s) is downloaded, with yt-dlp. Most YouTube videos are copyrighted: the Library marks each one **CC BY** (free to reuse with credit) or **Copyrighted**, and copyrighted footage in your posts can get them claimed, muted or taken down.
 
-The other screens are placeholders for later steps. Caption fonts are bundled from Google Fonts / Fontsource (OFL; licences in `public/fonts/licences`), and you can upload your own.
+**Posting setup:** connect Instagram, YouTube and TikTok in Buffer, create a personal API key (Buffer → Settings → API → Personal Access → New Key) and paste it in **Settings → Buffer**. Buffer can't take uploads: it downloads each video from a public link when it posts. The `cloudflared` service (a free Cloudflare quick tunnel, no account) gives your PC that link, and only signed links to finished MP4s work through it. The app hands each post to Buffer at its time, so **keep the PC and Docker running at post times**; a post that couldn't go out within 12 hours is marked missed, to reschedule from the calendar.
+
+The Dashboard is a placeholder for step 7. Caption fonts are bundled from Google Fonts / Fontsource (OFL; licences in `public/fonts/licences`), and you can upload your own.
 
 ## What runs
 
 | Service | What it does |
 |---|---|
 | `web` | The app at http://localhost:3000 (Next.js). On start it updates the database tables and adds the default moods and fonts. |
-| `worker` | Background jobs: renders videos, converts clips, watches the clip folder (posting arrives in step 6). |
+| `worker` | Background jobs: renders videos, converts clips, watches the clip folder, and sends due posts to Buffer. Serves signed MP4 links on port 3200 (inside Docker only). |
+| `cloudflared` | A Cloudflare quick tunnel that gives the worker's video links a public https address for Buffer. The address changes when it restarts. |
 | `analyzer` | The GPU worker: vocal separation (audio-separator), lyric timing (WhisperX), beats (Beat This!). |
 | `postgres`, `redis` | Database and job queue. |
 
@@ -75,6 +79,7 @@ This needs Docker Compose 2.24 or newer (`docker compose version`). It uses at m
 | `ANALYZER_DEVICE` | `cuda` | Use `cpu` only for testing; it is very slow. |
 | `SEPARATOR_MODEL` | (library default) | Any audio-separator model file name, for example `model_bs_roformer_ep_317_sdr_12.9755.ckpt`. |
 | `POSTGRES_PASSWORD` | `vg` | If you change it, change `DATABASE_URL` to match. |
+| `PUBLIC_MEDIA_URL` | (the quick tunnel) | Your own public address for the worker's port 3200 (e.g. a named Cloudflare tunnel), instead of the quick tunnel. |
 
 ## Developing: the app in your terminal, the rest in Docker
 

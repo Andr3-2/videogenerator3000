@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
+import { cancelUnsentPosts } from "@/lib/posts";
 import { renderQueue } from "@/lib/queue";
 import { safeDataPath } from "@/lib/storage";
 import { isUuid } from "@/lib/utils";
@@ -18,6 +19,7 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!videos.length) return Response.json({ error: "Batch not found." }, { status: 404 });
 
   const doomed = videos.filter((v) => v.status === "queued" || v.status === "running" || deleteFinished);
+  await cancelUnsentPosts(doomed.map((v) => v.id));
   if (doomed.length) await db.delete(schema.videos).where(inArray(schema.videos.id, doomed.map((v) => v.id)));
   await Promise.all(doomed.filter((v) => v.filePath).map((v) => rm(safeDataPath(v.filePath!), { force: true })));
 

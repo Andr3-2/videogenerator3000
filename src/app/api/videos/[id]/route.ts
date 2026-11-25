@@ -1,7 +1,8 @@
 import { rm } from "node:fs/promises";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
+import { cancelUnsentPosts } from "@/lib/posts";
 import { safeDataPath } from "@/lib/storage";
 import { isUuid } from "@/lib/utils";
 
@@ -19,8 +20,25 @@ export async function GET(_request: Request, ctx: Ctx) {
     build.songId ? db.query.songs.findFirst({ where: eq(schema.songs.id, build.songId), columns: { id: true, title: true } }) : null,
     db.query.captionStyles.findFirst({ where: eq(schema.captionStyles.id, video.spec.captionStyleId), columns: { id: true, name: true } }),
   ]);
+  // Neighbours for the ← / → arrows: the batch in order, or the song's videos from oldest to newest.
+  const siblings =
+    build.mode === "batch"
+      ? await db.select({ id: schema.videos.id }).from(schema.videos).where(eq(schema.videos.buildId, build.id)).orderBy(asc(schema.videos.index))
+      : build.songId
+        ? await db
+            .select({ id: schema.videos.id })
+            .from(schema.videos)
+            .innerJoin(schema.builds, eq(schema.videos.buildId, schema.builds.id))
+            .where(eq(schema.builds.songId, build.songId))
+            .orderBy(asc(schema.videos.createdAt), asc(schema.videos.index))
+        : [{ id: video.id }];
+  const at = siblings.findIndex((v) => v.id === video.id);
   return Response.json({
     id: video.id,
+    prevId: at > 0 ? siblings[at - 1].id : null,
+    nextId: at >= 0 && at < siblings.length - 1 ? siblings[at + 1].id : null,
+    position: at + 1,
+    count: siblings.length,
     status: video.status,
     progress: video.progress,
     error: video.error,
@@ -60,6 +78,7 @@ export async function DELETE(_request: Request, ctx: Ctx) {
   const video = await db.query.videos.findFirst({ where: eq(schema.videos.id, id) });
   if (!video) return notFound();
   if (video.status === "running") return Response.json({ error: "Wait for the render to finish first." }, { status: 409 });
+  await cancelUnsentPosts([id]); // posts not sent yet go with it; sent ones stay
   await db.delete(schema.videos).where(eq(schema.videos.id, id));
   const others = await db.query.videos.findFirst({ where: eq(schema.videos.buildId, video.buildId) });
   if (!others) await db.delete(schema.builds).where(eq(schema.builds.id, video.buildId));
