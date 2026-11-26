@@ -1,12 +1,16 @@
 "use client";
 
 import { Check, ExternalLink, FolderInput, KeyRound, Pencil, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { BandSettings } from "./band-settings";
 import { BufferSettings } from "./buffer-settings";
+import { Preferences } from "./preferences";
+import { toast } from "@/components/ui/toast";
 
 type Keys = { pexels: string | null; pixabay: string | null; youtube: string | null };
 type Mood = { id: string; name: string; isDefault: boolean; clips: number };
@@ -16,9 +20,16 @@ export function SettingsView() {
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Keys are stored only in the database on this PC.</p>
+        <p className="text-sm text-muted-foreground">
+          Keys are stored only in the database on this PC.{" "}
+          <Link href="/setup" className="underline underline-offset-2">
+            Open the setup guide
+          </Link>
+        </p>
       </div>
+      <BandSettings />
       <BufferSettings />
+      <Preferences />
       <StockKeys />
       <WatchedFolder />
       <Moods />
@@ -27,7 +38,7 @@ export function SettingsView() {
   );
 }
 
-function StockKeys() {
+export function StockKeys() {
   const [keys, setKeys] = useState<Keys | null>(null);
   const [draft, setDraft] = useState({ pexels: "", pixabay: "", youtube: "" });
   const [status, setStatus] = useState<Record<string, { ok: boolean; error?: string }>>({});
@@ -66,7 +77,10 @@ function StockKeys() {
     <Card>
       <CardHeader>
         <CardTitle>Stock footage</CardTitle>
-        <CardDescription>API keys for searching Pexels, Pixabay and YouTube in the Library. One is enough; with more, results are mixed. Most YouTube videos are copyrighted, so the Library marks which ones are free to reuse.</CardDescription>
+        <CardDescription>
+          API keys for searching Pexels, Pixabay and YouTube in the Library. One is enough; with more, results are mixed. Most YouTube videos are copyrighted,
+          so the Library marks which ones are free to reuse.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {rows.map((r) => {
@@ -129,20 +143,21 @@ function StockKeys() {
   );
 }
 
-function WatchedFolder() {
+export function WatchedFolder() {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Watched folder</CardTitle>
-        <CardDescription>Video files you put here are copied into the Library automatically, within a minute.</CardDescription>
+        <CardDescription>Video files you put here are copied into the Library automatically, within a minute, as sources to cut clips from.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 text-sm">
         <p className="flex items-center gap-2">
-          <FolderInput className="size-4 text-muted-foreground" aria-hidden /> The <code className="rounded bg-secondary px-1">watch</code> folder inside the project (e.g.{" "}
-          <code className="rounded bg-secondary px-1">C:\Users\you\source\vg3000\watch</code>).
+          <FolderInput className="size-4 text-muted-foreground" aria-hidden /> The <code className="rounded bg-secondary px-1">watch</code> folder inside the
+          project (e.g. <code className="rounded bg-secondary px-1">C:\Users\you\source\vg3000\watch</code>).
         </p>
         <p className="text-muted-foreground">
-          To use another folder, set <code className="rounded bg-secondary px-1">WATCH_DIR</code> in <code className="rounded bg-secondary px-1">.env</code> and restart Docker. Files are copied, never moved or changed; subfolders two levels deep are included.
+          To use another folder, set <code className="rounded bg-secondary px-1">WATCH_DIR</code> in <code className="rounded bg-secondary px-1">.env</code> and
+          restart Docker. Files are copied, never moved or changed; subfolders two levels deep are included.
         </p>
       </CardContent>
     </Card>
@@ -171,7 +186,8 @@ function Moods() {
     if (!name || name === m.name) return;
     const res = await fetch(`/api/moods/${m.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
     const data = await res.json().catch(() => null);
-    setMessage(data?.mergedInto ? `"${m.name}" was merged into "${name}".` : null);
+    setMessage(null);
+    toast(data?.mergedInto ? { title: `"${m.name}" merged into "${name}"`, variant: "info" } : { title: `Renamed to "${name}"` });
     load();
   }
 

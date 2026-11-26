@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { PostItem, type PostRow } from "./post-items";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Tab = "upcoming" | "failed" | "sent";
 const TABS: { value: Tab; label: string; query: string }[] = [
@@ -61,10 +62,18 @@ export function PostsView() {
         ))}
       </div>
       {lists === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
+        </div>
       ) : list.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {tab === "upcoming" ? "Nothing scheduled. Post videos from a batch's results wall or a video's page." : tab === "failed" ? "Nothing failed." : "Nothing posted yet."}
+          {tab === "upcoming"
+            ? "Nothing scheduled. Post videos from a batch's results wall or a video's page."
+            : tab === "failed"
+              ? "Nothing failed."
+              : "Nothing posted yet."}
         </p>
       ) : (
         <div className="flex flex-col gap-2">

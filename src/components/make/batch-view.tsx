@@ -16,6 +16,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
+import { PageSkeleton } from "@/components/ui/skeleton";
+import { refreshStatus } from "@/components/shell/status";
+import { toast } from "@/components/ui/toast";
 
 type Video = {
   id: string;
@@ -63,7 +66,6 @@ export function BatchView({ id }: { id: string }) {
   const [cancelling, setCancelling] = useState(false); // the cancel dialog is open
   const [posting, setPosting] = useState(false);
   const [posts, setPosts] = useState<PostRow[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
   const [deleteFinished, setDeleteFinished] = useState(false);
   const [stopping, setStopping] = useState(false);
 
@@ -86,13 +88,13 @@ export function BatchView({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [working, postsMoving, load]);
 
-  if (batch === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (batch === undefined) return <PageSkeleton tall />;
   if (batch === null)
     return (
       <div className="flex flex-col items-start gap-3">
         <p>This batch doesn&apos;t exist any more.</p>
         <Link href="/" className="underline">
-          Back to Generate
+          Back to Songs
         </Link>
       </div>
     );
@@ -117,6 +119,8 @@ export function BatchView({ id }: { id: string }) {
 
   async function retry(v: Video) {
     await fetch(`/api/videos/${v.id}/rerender`, { method: "POST" });
+    toast({ title: `Rendering video ${v.index} again`, variant: "info" });
+    refreshStatus();
     load();
   }
 
@@ -132,6 +136,12 @@ export function BatchView({ id }: { id: string }) {
     const data = await res.json().catch(() => null);
     if (!res.ok) return setError(data?.error ?? "Could not cancel the batch.");
     setCancelling(false);
+    toast({
+      title: "Batch cancelled",
+      description: data?.left ? `${data.left} finished video${data.left === 1 ? "" : "s"} kept.` : undefined,
+      variant: "info",
+    });
+    refreshStatus();
     if (data?.left === 0) return router.push(batch?.song ? `/songs/${batch.song.id}` : "/");
     load();
   }
@@ -143,6 +153,7 @@ export function BatchView({ id }: { id: string }) {
     const res = await fetch(url, { method: "DELETE" });
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Could not delete.");
     const data = typeof confirm === "string" ? await res.json().catch(() => null) : null;
+    toast({ title: typeof confirm === "string" ? "Videos deleted" : `Video ${confirm.index} deleted`, variant: "info" });
     setConfirm(null);
     if (data && data.left === 0) return router.push(batch?.song ? `/songs/${batch.song.id}` : "/");
     load();
@@ -198,7 +209,11 @@ export function BatchView({ id }: { id: string }) {
               <Download aria-hidden /> Download all
             </a>
           )}
-          <Button onClick={() => setPosting(true)} disabled={!starred.some((v) => v.hasFile)} title={starred.length ? undefined : "Star the videos to post first"}>
+          <Button
+            onClick={() => setPosting(true)}
+            disabled={!starred.some((v) => v.hasFile)}
+            title={starred.length ? undefined : "Star the videos to post first"}
+          >
             <Send aria-hidden /> Post starred{starred.some((v) => v.hasFile) ? ` (${starred.filter((v) => v.hasFile).length})` : ""}
           </Button>
         </div>
@@ -275,22 +290,13 @@ export function BatchView({ id }: { id: string }) {
         </ul>
       )}
 
-      {notice && (
-        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          {notice}{" "}
-          <Link href="/calendar" className="font-medium underline">
-            Open the calendar
-          </Link>
-        </p>
-      )}
       {posting && (
         <PostDialog
           videos={starred.filter((v) => v.hasFile).map((v) => ({ id: v.id, index: v.index }))}
           songTitle={batch.songTitle}
           onClose={() => setPosting(false)}
-          onPosted={(n) => {
+          onPosted={() => {
             setPosting(false);
-            setNotice(`${n} post${n === 1 ? "" : "s"} scheduled.`);
             load();
           }}
         />
@@ -403,7 +409,8 @@ function WallCard({
     <div className={cn("flex flex-col gap-1.5 rounded-xl p-1", video.isFavourite && "bg-amber-100/70 ring-2 ring-amber-400")}>
       <div className="relative aspect-[9/16] overflow-hidden rounded-lg border bg-zinc-900" onMouseEnter={play} onMouseLeave={stop}>
         {ready ? (
-          <Link href={`/videos/${video.id}`} aria-label={`Open video ${video.index}`} className="absolute inset-0">
+          // Mounts when the render finishes, so each video pops in as it becomes ready.
+          <Link href={`/videos/${video.id}`} aria-label={`Open video ${video.index}`} className="absolute inset-0 animate-pop-in">
             {/* #t=0.5 shows a frame from the video as its picture before it plays. */}
             <video ref={ref} src={`/api/videos/${video.id}/file#t=0.5`} muted loop playsInline preload="metadata" className="size-full object-cover" />
             <PlatformOverlay platform={platform} zones={zones} />

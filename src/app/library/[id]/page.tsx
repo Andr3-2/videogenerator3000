@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { SourceView } from "@/components/library/source-view";
+import { Page } from "@/components/shell/page";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 async function Source({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -9,8 +11,10 @@ async function Source({ params }: { params: Promise<{ id: string }> }) {
 // A source: a video cut into clips, with every clip it made.
 export default function SourcePage({ params }: PageProps<"/library/[id]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-      <Source params={params} />
-    </Suspense>
+    <Page>
+      <Suspense fallback={<PageSkeleton tall />}>
+        <Source params={params} />
+      </Suspense>
+    </Page>
   );
 }

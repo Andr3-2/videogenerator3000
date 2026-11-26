@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { BatchView } from "@/components/make/batch-view";
+import { Page } from "@/components/shell/page";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 async function Batch({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -9,8 +11,10 @@ async function Batch({ params }: { params: Promise<{ id: string }> }) {
 // The results wall of a batch.
 export default function BatchPage({ params }: PageProps<"/batches/[id]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading the batch…</p>}>
-      <Batch params={params} />
-    </Suspense>
+    <Page>
+      <Suspense fallback={<PageSkeleton tall />}>
+        <Batch params={params} />
+      </Suspense>
+    </Page>
   );
 }

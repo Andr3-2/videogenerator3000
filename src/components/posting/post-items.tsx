@@ -8,6 +8,8 @@ import { Spinner } from "@/components/ui/spinner";
 import type { PlatformId } from "@/lib/platforms";
 import { PLATFORM_COLOR, PLATFORM_NAME } from "@/lib/posting";
 import { cn } from "@/lib/utils";
+import { refreshStatus } from "@/components/shell/status";
+import { toast } from "@/components/ui/toast";
 
 export type PostRow = {
   id: string;
@@ -27,7 +29,8 @@ export type PostRow = {
   songTitle: string | null;
 };
 
-export const shortWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const shortWhen = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const STATUS: Record<PostRow["status"], string> = { scheduled: "Scheduled", sending: "Sending", sent: "Posted", failed: "Failed" };
 
 /** Small chips for a video's posts: platform colour and when (or how it went). */
@@ -68,6 +71,18 @@ export function PostItem({ post, showVideo, onChanged }: { post: PostRow; showVi
     setBusy(false);
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Couldn't change the post.");
     setMoving(null);
+    const at = typeof body.scheduledAt === "string" ? new Date(body.scheduledAt).getTime() : null;
+    toast(
+      at === null
+        ? { title: "Post updated" }
+        : at - Date.now() < 60_000
+          ? { title: "Posting now", description: "It goes out within a minute.", variant: "info" }
+          : {
+              title: "Post moved",
+              description: new Date(at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+            },
+    );
+    refreshStatus();
     onChanged();
   }
   async function remove() {
@@ -75,6 +90,8 @@ export function PostItem({ post, showVideo, onChanged }: { post: PostRow; showVi
     const res = await fetch(`/api/posts/${post.id}`, { method: "DELETE" });
     setBusy(false);
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Couldn't remove the post.");
+    toast({ title: "Post removed", variant: "info" });
+    refreshStatus();
     onChanged();
   }
   const toLocalInput = (iso: string) => {
@@ -110,7 +127,12 @@ export function PostItem({ post, showVideo, onChanged }: { post: PostRow; showVi
         )}
         <span className="ml-auto flex items-center gap-1">
           {post.status === "sent" && post.publicUrl && (
-            <a href={post.publicUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs underline hover:bg-secondary">
+            <a
+              href={post.publicUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs underline hover:bg-secondary"
+            >
               Open post <ExternalLink className="size-3" aria-hidden />
             </a>
           )}

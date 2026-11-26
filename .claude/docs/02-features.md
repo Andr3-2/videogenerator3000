@@ -6,7 +6,10 @@ The app is called **VIDEO GENERATOR 3000** for now. These are its features and h
 
 The app runs two separate loops. You fill the **library** once and keep adding to it over time. Then for each **build** you choose a song part, a mood and a mode, and the app reuses whatever footage in the library matches.
 
+**First run:** a setup guide (`/setup`) opens by itself and walks through Buffer, stock keys, clips, a caption style and the first song, then desktop notifications. It can be skipped, and reopened from Settings, the quick search, or "Finish setup" in the menu while something is missing.
+
 **Loop A: build the library (any time, independent of songs)**
+Imported videos (uploads and the watched folder) arrive as sources: a page keeping the whole video, where you cut clips from it, several at once (5, 10 or 15 s) or one exact part. Videos are made from clips, never from a source itself.
 
 1. Upload your own clips, or drop them into the watched folder.
 2. Or search Pexels/Pixabay in the stock browser, preview, and tag the clips you like. Tagging downloads them.
@@ -14,7 +17,7 @@ The app runs two separate loops. You fill the **library** once and keep adding t
 
 **Loop B: make videos (once per song part)**
 
-1. **Song:** pick an uploaded song, or upload a new one. A song is analysed only once (lyrics, word timings, beats, emphasis words); after that it's ready for any number of builds.
+1. **Song:** pick a song on the **Songs** page, or upload one with **New song**. A song is analysed only once (lyrics, word timings, beats, emphasis words); after that it's ready for any number of builds.
 2. **Cut the part:** drag the start and end handles on the waveform. You can save the part with a name (e.g. "Chorus 1") to reuse it later.
 3. **Mood:** pick one or more moods (multi-select). A clip with any of the chosen tags can be used, so Dark + Calm draws from both pools.
 4. **Mode:** Batch (5, 10, 15 or 20 videos) or Single video (auto or step by step).

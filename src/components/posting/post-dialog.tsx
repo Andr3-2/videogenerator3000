@@ -11,9 +11,11 @@ import { Spinner } from "@/components/ui/spinner";
 import type { PlatformId } from "@/lib/platforms";
 import { EVERY_DAYS, everyLabel, localDate, PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS, scheduleTimes, type PostingDefaults } from "@/lib/posting";
 import { cn } from "@/lib/utils";
+import { refreshStatus } from "@/components/shell/status";
+import { toast } from "@/components/ui/toast";
 
 export type PostableVideo = { id: string; index: number };
-type Settings = { key: string | null; defaults: PostingDefaults };
+type Settings = { band: { id: string; name: string; postText: string | null } | null; key: string | null; defaults: PostingDefaults };
 type Existing = { platform: PlatformId; scheduledAt: string };
 
 const LIMITS: Record<PlatformId, number> = { instagram: 2200, tiktok: 2200, youtube: 5000 };
@@ -46,10 +48,12 @@ export function PostDialog({
 
   useEffect(() => {
     (async () => {
-      const [s, e] = await Promise.all([fetch("/api/settings/buffer").then((r) => r.json()), fetch("/api/posts?status=scheduled").then((r) => r.json())]);
+      // The videos' own band: its channels, rhythm and remembered captions, and its other scheduled posts.
+      const s: Settings = await fetch(`/api/settings/buffer?video=${videos[0]?.id ?? ""}`).then((r) => r.json());
+      const e = await fetch(`/api/posts?status=scheduled${s.band ? `&band=${s.band.id}` : ""}`).then((r) => r.json());
       setSettings(s);
       setExisting(e);
-      const d = (s as Settings).defaults;
+      const d = s.defaults;
       setOn({
         instagram: Boolean(d.instagram.channelId && d.instagram.on),
         youtube: Boolean(d.youtube.channelId && d.youtube.on),
@@ -60,8 +64,12 @@ export function PostDialog({
         youtube: { everyDays: d.youtube.everyDays, time: d.youtube.time },
         tiktok: { everyDays: d.tiktok.everyDays, time: d.tiktok.time },
       });
-      setCaptions({ instagram: d.instagram.caption, youtube: d.youtube.caption, tiktok: d.tiktok.caption });
+      // The caption last used on each platform, or else the song title with the band's default post text under it.
+      const fresh = [songTitle, s.band?.postText].filter(Boolean).join("\n\n");
+      setCaptions({ instagram: d.instagram.caption || fresh, youtube: d.youtube.caption || fresh, tiktok: d.tiktok.caption || fresh });
     })();
+    // Loaded once when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const available = settings ? POST_PLATFORMS.filter((p) => settings.defaults[p].channelId) : [];
@@ -108,18 +116,34 @@ export function PostDialog({
     setBusy(false);
     const data = await res.json().catch(() => null);
     if (!res.ok) return setError(data?.error ?? "Couldn't schedule the posts.");
-    onPosted(data.created);
+    const n = data.created as number;
+    toast({
+      title: `${n} post${n === 1 ? "" : "s"} scheduled`,
+      description: chosen.map((p) => PLATFORM_NAME[p]).join(", "),
+      action: { label: "Open the calendar", href: "/calendar" },
+    });
+    refreshStatus();
+    onPosted(n);
   }
 
   return (
-    <Dialog open onClose={onClose} title={sorted.length === 1 ? `Post video ${sorted[0].index}` : `Post ${sorted.length} videos`} className="w-[min(52rem,calc(100vw-2rem))]">
+    <Dialog
+      open
+      onClose={onClose}
+      title={sorted.length === 1 ? `Post video ${sorted[0].index}` : `Post ${sorted.length} videos`}
+      className="w-[min(52rem,calc(100vw-2rem))]"
+    >
       {!settings ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner aria-hidden /> Loading your Buffer channels…
         </p>
       ) : !settings.key || available.length === 0 ? (
         <div className="flex flex-col items-start gap-3 text-sm">
-          <p>{!settings.key ? "Add your Buffer API key in Settings first." : "Buffer has no Instagram, YouTube or TikTok channel yet. Connect them in Buffer, then refresh the channels in Settings."}</p>
+          <p>
+            {!settings.key
+              ? "Add your Buffer API key in Settings first."
+              : "Buffer has no Instagram, YouTube or TikTok channel yet. Connect them in Buffer, then refresh the channels in Settings."}
+          </p>
           <Link href="/settings" className={buttonVariants()}>
             Open Settings
           </Link>
@@ -167,7 +191,13 @@ export function PostDialog({
                   <div className="flex flex-wrap items-end gap-4">
                     <label className="flex flex-col gap-1 text-sm">
                       <span className="font-medium">Start</span>
-                      <input type="date" value={start} min={localDate(new Date())} onChange={(e) => e.target.value && setStart(e.target.value)} className="h-9 rounded-md border bg-card px-2" />
+                      <input
+                        type="date"
+                        value={start}
+                        min={localDate(new Date())}
+                        onChange={(e) => e.target.value && setStart(e.target.value)}
+                        className="h-9 rounded-md border bg-card px-2"
+                      />
                     </label>
                     {chosen.some((p) => lastScheduled[p]) && (
                       <Toggle label="Continue after posts already scheduled" checked={afterExisting} onChange={setAfterExisting} />

@@ -7,6 +7,7 @@ import type { PlatformId } from "@/lib/platforms";
 import { localDate, PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS } from "@/lib/posting";
 import { cn } from "@/lib/utils";
 import { PostItem, type PostRow } from "./post-items";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -62,7 +63,11 @@ export function CalendarView() {
   }
   const today = localDate(new Date());
   const dayPosts = day ? (byDay.get(day) ?? []) : [];
-  const counts = { scheduled: shown.filter((p) => p.status === "scheduled").length, sent: shown.filter((p) => p.status === "sent").length, failed: shown.filter((p) => p.status === "failed").length };
+  const counts = {
+    scheduled: shown.filter((p) => p.status === "scheduled").length,
+    sent: shown.filter((p) => p.status === "sent").length,
+    failed: shown.filter((p) => p.status === "failed").length,
+  };
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-5">
@@ -93,7 +98,10 @@ export function CalendarView() {
               type="button"
               aria-pressed={only === p}
               onClick={() => setOnly(p)}
-              className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3", only === p ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary")}
+              className={cn(
+                "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3",
+                only === p ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary",
+              )}
             >
               {p && <span className="size-2.5 rounded-full" style={{ background: PLATFORM_COLOR[p] }} aria-hidden />}
               {p ? PLATFORM_NAME[p] : "All"}
@@ -133,7 +141,12 @@ export function CalendarView() {
                     day === key && "ring-2 ring-inset ring-primary",
                   )}
                 >
-                  <span className={cn("grid size-6 place-items-center rounded-full text-xs tabular-nums", key === today && "bg-primary font-semibold text-primary-foreground")}>
+                  <span
+                    className={cn(
+                      "grid size-6 place-items-center rounded-full text-xs tabular-nums",
+                      key === today && "bg-primary font-semibold text-primary-foreground",
+                    )}
+                  >
                     {d.getDate()}
                   </span>
                   {list.slice(0, 4).map((p) => (
@@ -164,7 +177,7 @@ export function CalendarView() {
             {day ? new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Pick a day"}
           </h2>
           {posts === null ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
+            <Skeleton className="h-[28rem] w-full rounded-xl" />
           ) : dayPosts.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing on this day. Post videos from a batch&apos;s results wall or a video&apos;s page.</p>
           ) : (

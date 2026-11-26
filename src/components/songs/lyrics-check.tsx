@@ -12,15 +12,7 @@ const HOLD_MS = 150; // keep a word lit a moment after it ends, so short words d
  * Karaoke view of the analysed lyrics: while the song plays, the word being sung lights up,
  * so you can check the timing the analyzer found. Clicking a word jumps the audio there.
  */
-export function LyricsCheck({
-  words,
-  audio,
-  onSeek,
-}: {
-  words: Word[];
-  audio: React.RefObject<HTMLAudioElement | null>;
-  onSeek: (ms: number) => void;
-}) {
+export function LyricsCheck({ words, audio, onSeek }: { words: Word[]; audio: React.RefObject<HTMLAudioElement | null>; onSeek: (ms: number) => void }) {
   const [nowMs, setNowMs] = useState(-1);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -72,7 +64,10 @@ export function LyricsCheck({
     const box = scroller.current;
     const row = box?.querySelector<HTMLElement>(`[data-line="${activeLine}"]`);
     if (!box || !row) return;
-    const top = row.offsetTop - box.offsetTop;
+    // The row's position inside the scrolling box. (row.offsetTop is already measured from the box, which is
+    // position: relative, so subtracting the box's own offsetTop made every line look "above" the view and
+    // sent the list back to the top.)
+    const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     if (top < box.scrollTop || top + row.offsetHeight > box.scrollTop + box.clientHeight) {
       box.scrollTo({ top: Math.max(top - box.clientHeight / 3, 0), behavior: "smooth" });
     }
@@ -90,12 +85,11 @@ export function LyricsCheck({
             <div
               key={line.lineIndex}
               data-line={line.lineIndex}
-              className={cn(
-                "flex items-baseline gap-4 rounded-md px-2 py-1.5 transition-colors",
-                line.lineIndex === activeLine && "bg-secondary",
-              )}
+              className={cn("flex items-baseline gap-4 rounded-md px-2 py-1.5 transition-colors", line.lineIndex === activeLine && "bg-secondary")}
             >
-              <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground">{line.words[0] ? formatMs(line.words[0].startMs).split(".")[0] : ""}</span>
+              <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground">
+                {line.words[0] ? formatMs(line.words[0].startMs).split(".")[0] : ""}
+              </span>
               <div className="flex flex-wrap gap-x-1 gap-y-0.5">
                 {line.words.map((w) => {
                   const key = `${w.lineIndex}-${w.wordIndex}`;

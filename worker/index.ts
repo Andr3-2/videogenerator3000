@@ -4,6 +4,9 @@ import { eq } from "drizzle-orm";
 import IORedis from "ioredis";
 import { db, schema } from "../src/db";
 import { processClip, scanWatchedFolder, updateYtDlp } from "./clips";
+import { ensureBands } from "../src/lib/bands";
+import { syncAllBands } from "../src/lib/metrics";
+import { convertImportsToSources } from "../src/lib/clip-sources";
 import { startMediaServer } from "./media-server";
 import { postingRound, recoverPosts } from "./posting";
 import { RenderCancelled, renderVideo } from "./render";
@@ -14,8 +17,7 @@ const render = new Worker(
   "render",
   async (job) => {
     const { videoId } = job.data as { videoId: string };
-    const setVideo = (values: Partial<typeof schema.videos.$inferInsert>) =>
-      db.update(schema.videos).set(values).where(eq(schema.videos.id, videoId));
+    const setVideo = (values: Partial<typeof schema.videos.$inferInsert>) => db.update(schema.videos).set(values).where(eq(schema.videos.id, videoId));
     // Deleted while waiting in line (e.g. "Delete the rest" on a batch): nothing to do.
     const exists = await db.query.videos.findFirst({ where: eq(schema.videos.id, videoId), columns: { id: true } });
     if (!exists) return;
@@ -50,8 +52,7 @@ const clips = new Worker(
   "clips",
   async (job) => {
     const { clipId } = job.data as { clipId: string };
-    const setClip = (values: Partial<typeof schema.clips.$inferInsert>) =>
-      db.update(schema.clips).set(values).where(eq(schema.clips.id, clipId));
+    const setClip = (values: Partial<typeof schema.clips.$inferInsert>) => db.update(schema.clips).set(values).where(eq(schema.clips.id, clipId));
     await setClip({ status: "running", progress: 0, error: null });
     let last = 0;
     try {
@@ -84,24 +85,50 @@ updateYtDlp();
 // Posting: the public video server (reached through the tunnel) and the scheduler, every 30 seconds.
 const media = startMediaServer();
 let posting = false;
-const postingTimer = setInterval(async () => {
-  if (posting) return; // a slow round (Buffer taking its time) doesn't overlap the next
-  posting = true;
-  try {
-    await postingRound();
-  } catch (err) {
-    console.error(`[posting] ${err instanceof Error ? err.message : err}`);
-  } finally {
-    posting = false;
-  }
-}, Number(process.env.POSTING_ROUND_MS) || 30_000);
-recoverPosts().catch((err) => console.error(`[posting] ${err.message}`));
+const postingTimer = setInterval(
+  async () => {
+    if (posting) return; // a slow round (Buffer taking its time) doesn't overlap the next
+    posting = true;
+    try {
+      await postingRound();
+    } catch (err) {
+      console.error(`[posting] ${err instanceof Error ? err.message : err}`);
+    } finally {
+      posting = false;
+    }
+  },
+  Number(process.env.POSTING_ROUND_MS) || 30_000,
+);
+// Upgrading from before bands: the first band takes the existing songs, posts and Buffer settings (src/lib/bands.ts).
+// If the web app hasn't added the new columns yet, the posting round tries again on its next turn.
+ensureBands()
+  .then(recoverPosts)
+  .catch((err) => console.error(`[bands] ${err.message}`));
+
+// Imported videos are sources now: the ones imported before become sources holding their clip (src/lib/clip-sources.ts).
+convertImportsToSources()
+  .then((n) => n && console.log(`[clips] ${n} imported video${n === 1 ? "" : "s"} turned into sources`))
+  .catch((err) => console.error(`[clips] ${err.message}`));
+
+// Numbers for the dashboard: Buffer refreshes them daily, so every 6 hours is plenty (and the first 2 minutes in).
+// Band by band, each with its own Buffer key.
+const syncNumbers = () =>
+  syncAllBands()
+    .then((all) => {
+      for (const { band, result: r } of all)
+        console.log(`[metrics] ${band}: ${r.withNumbers}/${r.posts} posts have numbers (${r.requests} requests)${r.error ? `: ${r.error}` : ""}`);
+    })
+    .catch((err) => console.error(`[metrics] ${err.message}`));
+const metricsTimer = setInterval(syncNumbers, Number(process.env.METRICS_SYNC_MS) || 6 * 3600_000);
+const firstSync = setTimeout(syncNumbers, 2 * 60_000);
 
 console.log("Node worker started: renders, clips, the watched folder and posting.");
 
 async function shutdown() {
   clearInterval(watchTimer);
   clearInterval(postingTimer);
+  clearInterval(metricsTimer);
+  clearTimeout(firstSync);
   media.close();
   await Promise.all([render.close(), clips.close()]);
   await connection.quit();

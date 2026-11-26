@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { CalendarView } from "@/components/posting/calendar-view";
+import { Page } from "@/components/shell/page";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 // The calendar starts on today's month, so it renders at request time (not prerendered at build).
 async function Calendar() {
@@ -11,8 +13,10 @@ async function Calendar() {
 // A month of scheduled and posted videos.
 export default function CalendarPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading the calendar…</p>}>
-      <Calendar />
-    </Suspense>
+    <Page>
+      <Suspense fallback={<PageSkeleton />}>
+        <Calendar />
+      </Suspense>
+    </Page>
   );
 }

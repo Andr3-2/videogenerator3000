@@ -9,17 +9,7 @@ import { cn } from "@/lib/utils";
 type Attachments = { videos: number; rendering: number; scheduledPosts: number; sentPosts: number };
 
 /** The song page's "⋯" menu: archive or restore, and delete with a choice about its videos. */
-export function SongActions({
-  songId,
-  title,
-  archived,
-  onChanged,
-}: {
-  songId: string;
-  title: string;
-  archived: boolean;
-  onChanged: () => void;
-}) {
+export function SongActions({ songId, title, archived, onChanged }: { songId: string; title: string; archived: boolean; onChanged: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -106,7 +96,7 @@ export function SongActions({
       <dialog
         ref={dialog}
         aria-labelledby="delete-title"
-        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/40"
+        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border bg-card p-0 text-foreground shadow-xl"
       >
         <div className="flex flex-col gap-4 p-5">
           <h2 id="delete-title" className="text-lg font-semibold">
@@ -134,7 +124,9 @@ export function SongActions({
                   {attached.sentPosts > 0 ? " Sent posts keep their numbers on the dashboard." : ""}
                 </Choice>
               </fieldset>
-              <p className="text-sm text-muted-foreground">The song, its lyrics timing and its audio files are deleted either way. This can&apos;t be undone.</p>
+              <p className="text-sm text-muted-foreground">
+                The song, its lyrics timing and its audio files are deleted either way. This can&apos;t be undone.
+              </p>
             </>
           )}
           {attached && attached.rendering > 0 && (

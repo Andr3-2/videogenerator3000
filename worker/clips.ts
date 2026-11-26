@@ -144,7 +144,7 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
   // A source isn't converted: it gets a thumbnail, then the worker cuts it into clips if asked to.
   if (clip.isSource && !clip.filePath) {
     const at = String(Math.min(1, info.durationMs / 2000));
-    await run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", original, "-frames:v", "1", "-filter_complex", `${ffmpegFilter(clip.fit, clip.cropX)};[v]scale=360:-2[t]`, "-map", "[t]", "-q:v", "4", path.join(dirs.clips, `${clip.id}.jpg`)]);
+    await run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", original, "-frames:v", "1", "-filter_complex", `${ffmpegFilter(clip)};[v]scale=360:-2[t]`, "-map", "[t]", "-q:v", "4", path.join(dirs.clips, `${clip.id}.jpg`)]);
     await run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", original, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4", path.join(dirs.clips, `${clip.id}.orig.jpg`)]);
     const [done] = await db
       .update(schema.clips)
@@ -178,7 +178,7 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
       "-y", "-v", "error", "-progress", "pipe:1", "-nostats",
       ...(cutStart ? ["-ss", String(cutStart / 1000)] : []),
       "-i", original, "-t", String(durationMs / 1000),
-      "-filter_complex", ffmpegFilter(fit, clip.cropX), "-map", "[v]", "-an",
+      "-filter_complex", ffmpegFilter({ ...clip, fit }), "-map", "[v]", "-an",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-g", "30", "-movflags", "+faststart",
       `${out}.part.mp4`,
     ],
@@ -244,7 +244,8 @@ export async function scanWatchedFolder() {
     const key = `${path.relative(WATCH_DIR, file)}|${st.size}|${Math.round(st.mtimeMs)}`;
     const [row] = await db
       .insert(schema.clips)
-      .values({ source: "watched", sourceId: key, name: path.basename(file), status: "queued" })
+      // A source, like an upload: its page is where clips are cut from it.
+      .values({ source: "watched", sourceId: key, name: path.basename(file), isSource: true, status: "queued" })
       .onConflictDoNothing()
       .returning();
     if (!row) continue; // already imported

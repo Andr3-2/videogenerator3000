@@ -22,6 +22,8 @@ const Body = z.object({
   moodNames: z.array(z.string().max(40)).max(20).default([]),
   fit: z.enum(["crop", "blur"]).default("crop"),
   cropX: z.number().min(0).max(1).default(0.5),
+  cropY: z.number().min(0).max(1).default(0.5),
+  zoom: z.number().min(1).max(3).default(1),
   // YouTube only: which stretch of the video to keep.
   startMs: z.number().int().min(0).default(0),
   endMs: z.number().int().positive().optional(),
@@ -69,6 +71,8 @@ export async function POST(request: Request) {
       originalWidth: null, // filled in from the real file
       fit: b.fit,
       cropX: b.cropX,
+      cropY: b.cropY,
+      zoom: b.zoom,
       sourceStartMs: youtube ? b.startMs : null,
       sourceEndMs: youtube ? b.endMs : null,
       // Cutting into clips: the clip becomes a source once downloaded, and the worker cuts it.

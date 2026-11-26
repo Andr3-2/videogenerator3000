@@ -20,6 +20,8 @@ import { FRAME, sampleWords } from "@/remotion/timeline";
 import type { ClipCut, Pacing } from "@/lib/cut-plan";
 import { BATCH_SIZES, type BatchSize } from "@/lib/batch";
 import { WaveformCutter, type LineMark, type Range } from "./waveform-cutter";
+import { refreshStatus } from "@/components/shell/status";
+import { toast } from "@/components/ui/toast";
 
 type SongWord = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean };
 type Part = { id: string; name: string; startMs: number; endMs: number };
@@ -308,6 +310,12 @@ export function MakeVideo({ songId }: { songId: string }) {
       setBusy(false);
       return setMessage(data?.error ?? "Could not start the render.");
     }
+    toast({
+      title: effectiveMode === "batch" ? (body.batchSize ? `Rendering ${body.batchSize} videos` : "Rendering the batch") : "Rendering your video",
+      description: "You can leave this page: you'll get a message when it's ready.",
+      variant: "info",
+    });
+    refreshStatus();
     router.push(effectiveMode === "batch" ? `/batches/${data.buildId}` : `/videos/${data.videoId}`);
   }
 
@@ -339,6 +347,7 @@ export function MakeVideo({ songId }: { songId: string }) {
     setRecipes((list) => [...list.filter((x) => x.id !== data.id), data].sort((a, b) => a.name.localeCompare(b.name)));
     setRecipeId(data.id);
     setRecipeName(null);
+    toast({ title: `Recipe "${data.name}" saved` });
   }
 
   const index = steps.indexOf(step);

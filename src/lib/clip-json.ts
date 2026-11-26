@@ -7,7 +7,10 @@ type ClipRow = typeof schema.clips.$inferSelect;
 export async function moodsOf(ids: string[]) {
   const map = new Map<string, string[]>();
   if (!ids.length) return map;
-  const links = await db.select({ clipId: schema.clipMoods.clipId, moodId: schema.clipMoods.moodId }).from(schema.clipMoods).where(inArray(schema.clipMoods.clipId, ids));
+  const links = await db
+    .select({ clipId: schema.clipMoods.clipId, moodId: schema.clipMoods.moodId })
+    .from(schema.clipMoods)
+    .where(inArray(schema.clipMoods.clipId, ids));
   for (const l of links) map.set(l.clipId, [...(map.get(l.clipId) ?? []), l.moodId]);
   return map;
 }
@@ -26,6 +29,8 @@ export function clipJson(r: ClipRow, moodIds: string[], children?: ClipRow[]) {
     originalHeight: r.originalHeight,
     fit: r.fit,
     cropX: r.cropX,
+    cropY: r.cropY,
+    zoom: r.zoom,
     durationMs: r.durationMs,
     originalDurationMs: r.originalDurationMs,
     cutStartMs: r.cutStartMs,
@@ -38,6 +43,7 @@ export function clipJson(r: ClipRow, moodIds: string[], children?: ClipRow[]) {
     readyCount: children?.filter((c) => c.status === "done").length ?? 0,
     busyCount: children?.filter((c) => c.status === "queued" || c.status === "running").length ?? 0,
     status: r.status,
+    version: [r.status, r.cutStartMs, r.cutEndMs, r.fit, r.cropX, r.cropY, r.zoom, r.durationMs].join("-"),
     progress: r.progress,
     error: r.error,
     createdAt: r.createdAt,

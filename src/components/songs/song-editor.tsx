@@ -64,7 +64,7 @@ export function SongEditor({ id }: { id: string }) {
     if (data.analysisStatus === "ready" && lastStatus.current && lastStatus.current !== "ready") setEditing(false);
     lastStatus.current = data.analysisStatus;
     setSong(data);
-    setText((current) => (dirty ? current : data.lyricsText ?? ""));
+    setText((current) => (dirty ? current : (data.lyricsText ?? "")));
   }, [id, dirty]);
 
   useEffect(() => {
@@ -159,28 +159,28 @@ export function SongEditor({ id }: { id: string }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-        {song.analysisStatus === "ready" && (
-          <Button variant="outline" onClick={() => setEditing(!editing)}>
-            {editing ? <ListChecks aria-hidden /> : <Pencil aria-hidden />}
-            {editing ? "Back to timing check" : "Edit lyrics or re-analyse"}
-          </Button>
-        )}
-        {song.analysisStatus === "ready" && !song.archivedAt ? (
-          <Link href={`/songs/${id}/make`} className={buttonVariants()}>
-            <Clapperboard aria-hidden /> Make a video
-          </Link>
-        ) : (
-          <Button disabled title={song.archivedAt ? "Restore the song first" : "Analyse the song first"}>
-            <Clapperboard aria-hidden /> Make a video
-          </Button>
-        )}
-        <SongActions songId={id} title={song.title} archived={Boolean(song.archivedAt)} onChanged={load} />
+          {song.analysisStatus === "ready" && (
+            <Button variant="outline" onClick={() => setEditing(!editing)}>
+              {editing ? <ListChecks aria-hidden /> : <Pencil aria-hidden />}
+              {editing ? "Back to timing check" : "Edit lyrics or re-analyse"}
+            </Button>
+          )}
+          {song.analysisStatus === "ready" && !song.archivedAt ? (
+            <Link href={`/songs/${id}/make`} className={buttonVariants()}>
+              <Clapperboard aria-hidden /> Make a video
+            </Link>
+          ) : (
+            <Button disabled title={song.archivedAt ? "Restore the song first" : "Analyse the song first"}>
+              <Clapperboard aria-hidden /> Make a video
+            </Button>
+          )}
+          <SongActions songId={id} title={song.title} archived={Boolean(song.archivedAt)} onChanged={load} />
         </div>
       </div>
 
       {song.archivedAt && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-secondary px-3 py-2 text-sm">
-          <span>Archived: hidden from the Generate list, and it can&apos;t be used for new videos. Its videos are kept.</span>
+          <span>Archived: hidden from the Songs list, and it can&apos;t be used for new videos. Its videos are kept.</span>
           <Button
             variant="outline"
             size="sm"
@@ -221,117 +221,111 @@ export function SongEditor({ id }: { id: string }) {
         />
       ) : (
         <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Lyrics</CardTitle>
-          <CardDescription>
-            Paste the lyrics, one caption line per line. No lyrics? Auto-transcribe fills this box so you can correct it.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <Label htmlFor="lyrics" className="sr-only">
-            Lyrics
-          </Label>
-          <Textarea
-            id="lyrics"
-            value={text}
-            disabled={busy}
-            rows={10}
-            onChange={(e) => {
-              setText(e.target.value);
-              setDirty(true);
-            }}
-          />
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span id="lang-label">Sung in</span>
-            <div role="group" aria-labelledby="lang-label" className="inline-flex rounded-md border bg-card p-0.5">
-              {LANGUAGES.map(([code, name]) => (
-                <button
-                  key={code}
-                  type="button"
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={song.language === code}
-                  disabled={busy}
-                  onClick={() => song.language !== code && patch({ language: code })}
-                  className={cn(
-                    "h-8 min-w-10 rounded px-2 text-xs font-semibold uppercase tracking-wide transition-colors disabled:opacity-50",
-                    song.language === code ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-                  )}
-                >
-                  {code}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={!dirty || busy || saving} onClick={() => patch({ lyricsText: text })}>
-              {saving ? "Saving…" : "Save lyrics"}
-            </Button>
-            <Button variant="outline" disabled={busy} onClick={() => run("transcribe")}>
-              <Wand2 aria-hidden /> {hasLyrics ? "Transcribe again" : "Auto-transcribe"}
-            </Button>
-            <Button disabled={busy || !hasLyrics} onClick={() => run("analyze")}>
-              <AudioLines aria-hidden /> {song.analysisStatus === "ready" ? "Analyse again" : "Analyse song"}
-            </Button>
-          </div>
-          {busy && (
-            <div className="flex flex-col gap-2 rounded-md border bg-secondary/40 p-3">
-              <AnalysisProgress stage={song.analysisStage} progress={song.analysisProgress} />
-              <p className="text-xs text-muted-foreground">
-                {song.analysisStatus === "transcribing"
-                  ? "The lyrics appear here when it's done. You can leave this page; it keeps going."
-                  : "Separating the vocals, timing each word and finding the beats. You can leave this page; it keeps going."}
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {hasLyrics && (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>Emphasis words</CardTitle>
-              <span className="rounded-full bg-yellow-100 px-2.5 py-1 text-xs font-semibold text-yellow-900">
-                {emphasisCount} emphasis {emphasisCount === 1 ? "word" : "words"}
-              </span>
-            </div>
-            <CardDescription>Click a word to make it bigger and give it its own colour in the captions.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col">
-            {lines.map((line) => {
-              const first = timing.get(`${line.lineIndex}-0`);
-              return (
-                <div key={line.lineIndex} className="flex items-baseline gap-4 border-t py-1.5 first:border-t-0">
-                  <span className="w-14 shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {first ? formatMs(first.startMs) : ""}
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {line.words.map((w) => (
-                      <button
-                        key={w.wordIndex}
-                        type="button"
-                        aria-pressed={w.isEmphasis}
-                        disabled={busy}
-                        onClick={() => onToggle(w.lineIndex, w.wordIndex)}
-                        className={cn(
-                          "rounded-md border px-1.5 py-1",
-                          w.isEmphasis
-                            ? "border-yellow-600 bg-yellow-300 text-[17px] font-bold"
-                            : "border-transparent hover:bg-secondary",
-                        )}
-                      >
-                        {w.text}
-                      </button>
-                    ))}
-                  </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Lyrics</CardTitle>
+              <CardDescription>Paste the lyrics, one caption line per line. No lyrics? Auto-transcribe fills this box so you can correct it.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <Label htmlFor="lyrics" className="sr-only">
+                Lyrics
+              </Label>
+              <Textarea
+                id="lyrics"
+                value={text}
+                disabled={busy}
+                rows={10}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setDirty(true);
+                }}
+              />
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span id="lang-label">Sung in</span>
+                <div role="group" aria-labelledby="lang-label" className="inline-flex rounded-md border bg-card p-0.5">
+                  {LANGUAGES.map(([code, name]) => (
+                    <button
+                      key={code}
+                      type="button"
+                      title={name}
+                      aria-label={name}
+                      aria-pressed={song.language === code}
+                      disabled={busy}
+                      onClick={() => song.language !== code && patch({ language: code })}
+                      className={cn(
+                        "h-8 min-w-10 rounded px-2 text-xs font-semibold uppercase tracking-wide transition-colors disabled:opacity-50",
+                        song.language === code ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
+                      )}
+                    >
+                      {code}
+                    </button>
+                  ))}
                 </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" disabled={!dirty || busy || saving} onClick={() => patch({ lyricsText: text })}>
+                  {saving ? "Saving…" : "Save lyrics"}
+                </Button>
+                <Button variant="outline" disabled={busy} onClick={() => run("transcribe")}>
+                  <Wand2 aria-hidden /> {hasLyrics ? "Transcribe again" : "Auto-transcribe"}
+                </Button>
+                <Button disabled={busy || !hasLyrics} onClick={() => run("analyze")}>
+                  <AudioLines aria-hidden /> {song.analysisStatus === "ready" ? "Analyse again" : "Analyse song"}
+                </Button>
+              </div>
+              {busy && (
+                <div className="flex flex-col gap-2 rounded-md border bg-secondary/40 p-3">
+                  <AnalysisProgress stage={song.analysisStage} progress={song.analysisProgress} />
+                  <p className="text-xs text-muted-foreground">
+                    {song.analysisStatus === "transcribing"
+                      ? "The lyrics appear here when it's done. You can leave this page; it keeps going."
+                      : "Separating the vocals, timing each word and finding the beats. You can leave this page; it keeps going."}
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {hasLyrics && (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle>Emphasis words</CardTitle>
+                  <span className="rounded-full bg-yellow-100 px-2.5 py-1 text-xs font-semibold text-yellow-900">
+                    {emphasisCount} emphasis {emphasisCount === 1 ? "word" : "words"}
+                  </span>
+                </div>
+                <CardDescription>Click a word to make it bigger and give it its own colour in the captions.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col">
+                {lines.map((line) => {
+                  const first = timing.get(`${line.lineIndex}-0`);
+                  return (
+                    <div key={line.lineIndex} className="flex items-baseline gap-4 border-t py-1.5 first:border-t-0">
+                      <span className="w-14 shrink-0 text-xs tabular-nums text-muted-foreground">{first ? formatMs(first.startMs) : ""}</span>
+                      <div className="flex flex-wrap gap-1">
+                        {line.words.map((w) => (
+                          <button
+                            key={w.wordIndex}
+                            type="button"
+                            aria-pressed={w.isEmphasis}
+                            disabled={busy}
+                            onClick={() => onToggle(w.lineIndex, w.wordIndex)}
+                            className={cn(
+                              "rounded-md border px-1.5 py-1",
+                              w.isEmphasis ? "border-yellow-600 bg-yellow-300 text-[17px] font-bold" : "border-transparent hover:bg-secondary",
+                            )}
+                          >
+                            {w.text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
 

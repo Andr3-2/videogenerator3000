@@ -43,8 +43,24 @@ export type LastBuild = {
   pacing?: "steady" | "smart" | "energy";
 };
 
+// A band (workspace): its songs, posts, Buffer connection and numbers are its own; the clip library, moods and caption
+// styles are shared (.claude/docs/06-bands.md). Bands are archived, never deleted.
+export const bands = pgTable("bands", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#7c3aed"), // #rrggbb
+  logoPath: text("logo_path"), // under DATA_DIR/bands
+  // Added under the song title in every new post's text (e.g. hashtags).
+  postText: text("post_text"),
+  setupDone: boolean("setup_done").notNull().default(false),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const songs = pgTable("songs", {
   id: uuid("id").primaryKey().defaultRandom(),
+  // Empty only on data from before bands; filled on start (src/lib/bands.ts).
+  bandId: uuid("band_id").references(() => bands.id),
   title: text("title").notNull(),
   audioPath: text("audio_path").notNull(),
   durationMs: integer("duration_ms"),
@@ -59,7 +75,7 @@ export const songs = pgTable("songs", {
   analysisStage: text("analysis_stage"),
   vocalsPath: text("vocals_path"),
   lastBuild: jsonb("last_build").$type<LastBuild>(),
-  // Archived songs are hidden from the Generate list; nothing is deleted.
+  // Archived songs are hidden from the Songs list; nothing is deleted.
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -142,6 +158,8 @@ export const clips = pgTable(
     cutEndMs: integer("cut_end_ms"), // kept so the framing can change without downloading again
     fit: clipFit("fit").notNull().default("crop"),
     cropX: real("crop_x").notNull().default(0.5), // 0 = left edge, 1 = right edge
+    cropY: real("crop_y").notNull().default(0.5), // 0 = top edge, 1 = bottom edge
+    zoom: real("zoom").notNull().default(1), // 1 = just fills the frame; up to 3 = a third of that, closer in
     filePath: text("file_path"), // the processed clip, always 1080 x 1920; empty until processed
     thumbnailPath: text("thumbnail_path"),
     durationMs: integer("duration_ms"),
@@ -204,6 +222,7 @@ export const recipes = pgTable("recipes", {
 
 export const builds = pgTable("builds", {
   id: uuid("id").primaryKey().defaultRandom(),
+  bandId: uuid("band_id").references(() => bands.id), // kept even when the song is deleted
   // Empty when the song was deleted but its videos were kept; songTitle remembers what it was.
   songId: uuid("song_id").references(() => songs.id, { onDelete: "set null" }),
   songTitle: text("song_title"),
@@ -261,6 +280,7 @@ export const posts = pgTable(
   "posts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    bandId: uuid("band_id").references(() => bands.id), // whose Buffer account sends it
     // Kept when a song or build is deleted, so the numbers survive.
     videoId: uuid("video_id").references(() => videos.id, { onDelete: "set null" }),
     platform: platform("platform").notNull(),

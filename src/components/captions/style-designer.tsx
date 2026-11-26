@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { CaptionPreview, samplePreview, songPreview, useLoadedFont, type PreviewSource } from "./caption-preview";
 import { ColorField, Field, Segmented, Slider, Toggle } from "./controls";
 import { findOverlaps } from "./measure";
+import { toast } from "@/components/ui/toast";
 
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
 type SongOption = { id: string; title: string; analysisStatus: string };
@@ -76,10 +77,7 @@ export function StyleDesigner({ id }: { id: string }) {
 
   const font = useMemo(() => fonts.find((f) => f.id === style?.fontId) ?? FALLBACK_FONT, [fonts, style?.fontId]);
   const fontReady = useLoadedFont(font);
-  const warnings = useMemo(
-    () => (style && fontReady ? findOverlaps(source.words, style.settings, font) : []),
-    [style, font, source, fontReady],
-  );
+  const warnings = useMemo(() => (style && fontReady ? findOverlaps(source.words, style.settings, font) : []), [style, font, source, fontReady]);
 
   if (!style) {
     return <p className="text-sm text-muted-foreground">{message ?? "Loading caption style…"}</p>;
@@ -101,6 +99,7 @@ export function StyleDesigner({ id }: { id: string }) {
     setBusy(false);
     if (!res.ok) return setMessage((await res.json().catch(() => null))?.error ?? "Could not save.");
     setSaved(JSON.stringify(style));
+    toast({ title: `"${style.name}" saved` });
   }
 
   // Renaming saves straight away (like everywhere in the app) and leaves unsaved settings unsaved.
@@ -159,7 +158,13 @@ export function StyleDesigner({ id }: { id: string }) {
             <Copy aria-hidden /> Duplicate
           </Button>
           <Button onClick={save} disabled={!dirty || busy}>
-            {dirty ? (busy ? "Saving…" : "Save style") : (
+            {dirty ? (
+              busy ? (
+                "Saving…"
+              ) : (
+                "Save style"
+              )
+            ) : (
               <>
                 <Check aria-hidden /> Saved
               </>
@@ -193,9 +198,7 @@ export function StyleDesigner({ id }: { id: string }) {
             </select>
           </div>
           <CaptionPreview style={s} font={font} source={source} fitHeight />
-          {songs.length === 0 && (
-            <p className="text-xs text-muted-foreground">Analyse a song to preview the style with its real lyrics and audio.</p>
-          )}
+          {songs.length === 0 && <p className="text-xs text-muted-foreground">Analyse a song to preview the style with its real lyrics and audio.</p>}
           <OverlapList warnings={warnings} />
         </div>
 
@@ -225,12 +228,7 @@ export function StyleDesigner({ id }: { id: string }) {
                 <Field label="Face">
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {fonts.map((f) => (
-                      <FontButton
-                        key={f.id}
-                        font={f}
-                        selected={(style.fontId ?? "") === f.id}
-                        onClick={() => setStyle({ ...style, fontId: f.id })}
-                      />
+                      <FontButton key={f.id} font={f} selected={(style.fontId ?? "") === f.id} onClick={() => setStyle({ ...style, fontId: f.id })} />
                     ))}
                     <button
                       type="button"
@@ -253,7 +251,15 @@ export function StyleDesigner({ id }: { id: string }) {
                   </div>
                 </Field>
                 <Slider label="Size" value={s.size} min={24} max={240} step={2} onChange={(size) => set({ size })} format={(v) => `${v}px`} />
-                <Slider label="Width" value={s.width} min={0.6} max={1.6} step={0.02} onChange={(width) => set({ width })} format={(v) => `${Math.round(v * 100)}%`} />
+                <Slider
+                  label="Width"
+                  value={s.width}
+                  min={0.6}
+                  max={1.6}
+                  step={0.02}
+                  onChange={(width) => set({ width })}
+                  format={(v) => `${Math.round(v * 100)}%`}
+                />
                 <Slider
                   label="Letter spacing"
                   value={s.letterSpacingEm}
@@ -263,7 +269,15 @@ export function StyleDesigner({ id }: { id: string }) {
                   onChange={(letterSpacingEm) => set({ letterSpacingEm })}
                   format={(v) => `${v.toFixed(2)} em`}
                 />
-                <Slider label="Line spacing" value={s.lineHeight} min={0.7} max={2} step={0.05} onChange={(lineHeight) => set({ lineHeight })} format={(v) => `${v.toFixed(2)}×`} />
+                <Slider
+                  label="Line spacing"
+                  value={s.lineHeight}
+                  min={0.7}
+                  max={2}
+                  step={0.05}
+                  onChange={(lineHeight) => set({ lineHeight })}
+                  format={(v) => `${v.toFixed(2)}×`}
+                />
                 <Segmented
                   label="Letter case"
                   value={s.textCase}
@@ -318,11 +332,35 @@ export function StyleDesigner({ id }: { id: string }) {
                   )}
                 </div>
                 <div className="flex flex-col gap-3 rounded-md border p-3">
-                  <Slider label="Shadow distance" value={s.shadow.distance} min={0} max={40} step={1} onChange={(distance) => set({ shadow: { ...s.shadow, distance } })} format={(v) => `${v}px`} />
-                  <Slider label="Shadow softness" value={s.shadow.softness} min={0} max={60} step={1} onChange={(softness) => set({ shadow: { ...s.shadow, softness } })} format={(v) => `${v}px`} />
+                  <Slider
+                    label="Shadow distance"
+                    value={s.shadow.distance}
+                    min={0}
+                    max={40}
+                    step={1}
+                    onChange={(distance) => set({ shadow: { ...s.shadow, distance } })}
+                    format={(v) => `${v}px`}
+                  />
+                  <Slider
+                    label="Shadow softness"
+                    value={s.shadow.softness}
+                    min={0}
+                    max={60}
+                    step={1}
+                    onChange={(softness) => set({ shadow: { ...s.shadow, softness } })}
+                    format={(v) => `${v}px`}
+                  />
                   <ColorField label="Shadow colour" value={s.shadow.color} onChange={(color) => set({ shadow: { ...s.shadow, color } })} />
                 </div>
-                <Slider label="Glow" value={s.glow} min={0} max={1} step={0.05} onChange={(glow) => set({ glow })} format={(v) => (v === 0 ? "Off" : `${Math.round(v * 100)}%`)} />
+                <Slider
+                  label="Glow"
+                  value={s.glow}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(glow) => set({ glow })}
+                  format={(v) => (v === 0 ? "Off" : `${Math.round(v * 100)}%`)}
+                />
               </div>
             )}
 
@@ -335,24 +373,24 @@ export function StyleDesigner({ id }: { id: string }) {
                 {!s.emphasis.enabled ? (
                   <p className="rounded-md bg-secondary px-3 py-2 text-sm">Off: emphasis words look exactly like the other words in this style.</p>
                 ) : (
-                <>
-                <Slider
-                  label="Size"
-                  value={s.emphasis.scale}
-                  min={1}
-                  max={2.5}
-                  step={0.05}
-                  onChange={(scale) => set({ emphasis: { ...s.emphasis, scale } })}
-                  format={(v) => `${v.toFixed(2)}×`}
-                />
-                <ColorField label="Colour" value={s.emphasis.color} onChange={(color) => set({ emphasis: { ...s.emphasis, color } })} />
-                <Toggle label="Pop in when sung" checked={s.emphasis.pop} onChange={(pop) => set({ emphasis: { ...s.emphasis, pop } })} />
-                <DecorButtons
-                  label="Text style (on top of the other words')"
-                  value={s.emphasis}
-                  onChange={(d) => set({ emphasis: { ...s.emphasis, ...d } })}
-                />
-                </>
+                  <>
+                    <Slider
+                      label="Size"
+                      value={s.emphasis.scale}
+                      min={1}
+                      max={2.5}
+                      step={0.05}
+                      onChange={(scale) => set({ emphasis: { ...s.emphasis, scale } })}
+                      format={(v) => `${v.toFixed(2)}×`}
+                    />
+                    <ColorField label="Colour" value={s.emphasis.color} onChange={(color) => set({ emphasis: { ...s.emphasis, color } })} />
+                    <Toggle label="Pop in when sung" checked={s.emphasis.pop} onChange={(pop) => set({ emphasis: { ...s.emphasis, pop } })} />
+                    <DecorButtons
+                      label="Text style (on top of the other words')"
+                      value={s.emphasis}
+                      onChange={(d) => set({ emphasis: { ...s.emphasis, ...d } })}
+                    />
+                  </>
                 )}
               </div>
             )}
@@ -457,7 +495,9 @@ function OverlapList({ warnings }: { warnings: ReturnType<typeof findOverlaps> }
         .map((g) => (
           <p key={g.name}>
             <span className="font-medium">{g.name}:</span>{" "}
-            {g.items.length === 1 ? `"${g.items[0].text}" is under the ${g.items[0].zone}.` : `${g.items.length} lines, first "${g.items[0].text}" (${g.items[0].zone}).`}
+            {g.items.length === 1
+              ? `"${g.items[0].text}" is under the ${g.items[0].zone}.`
+              : `${g.items.length} lines, first "${g.items[0].text}" (${g.items[0].zone}).`}
           </p>
         ))}
       <p className="text-xs">Turn on Safe zones to see the areas, then move the caption or make it smaller.</p>

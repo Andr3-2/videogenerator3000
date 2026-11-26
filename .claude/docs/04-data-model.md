@@ -1,12 +1,13 @@
 # Data model
 
-Fifteen Postgres tables hold everything the app knows. The same model is written as code in `src/db/schema.ts` (Drizzle ORM), so this page and the code should stay in step. Files (songs, clips, fonts, MP4s) live on disk; the tables store their paths.
+Sixteen Postgres tables hold everything the app knows. The same model is written as code in `src/db/schema.ts` (Drizzle ORM), so this page and the code should stay in step. Files (songs, clips, fonts, MP4s) live on disk; the tables store their paths.
 
 ## Songs and lyrics
 
 | Table        | Holds                                  | Key fields |
 |--------------|----------------------------------------|------------|
-| `songs`      | One uploaded song                      | title, audio file, duration, language (default `en`), lyrics text (line breaks = caption lines), lyrics source (pasted / transcribed), analysis status, progress (0–1) and current step while it runs, vocals file, last build choices, archived (date) |
+| `bands`      | A band (workspace), see [06 Bands](06-bands.md) | name, colour, logo file, default post text, setup done, archived (date) |
+| `songs`      | One uploaded song                      | band, title, audio file, duration, language (default `en`), lyrics text (line breaks = caption lines), lyrics source (pasted / transcribed), analysis status, progress (0–1) and current step while it runs, vocals file, last build choices, archived (date) |
 | `song_words` | One sung word with its timing          | song, line and word number, text, start and end (ms), emphasis yes/no |
 | `song_beats` | The beat grid of a song                | song, tempo (BPM), beat times, downbeat times |
 | `song_parts` | A saved part of a song, e.g. "Chorus 1" | song, name, start and end (ms) |
@@ -18,7 +19,7 @@ Analysis status runs: `uploaded` → `transcribing` (only without pasted lyrics)
 | Table            | Holds                          | Key fields |
 |------------------|--------------------------------|------------|
 | `moods`          | A mood tag                     | name (unique), default yes/no (Dark, Energetic, Dreamy, Calm) |
-| `clips`          | One clip, stored at 1080 × 1920 | name, source (upload / watched / pexels / pixabay / youtube), source id (unique per source; YouTube: video id @ start), page and download links, author and link, YouTube part (start and end) and licence, original size, length and file (shared by clips cut from it), source yes/no (a clip cut into pieces; holds them and isn't used in videos), parent source and the part of its original used, pending cut (a YouTube source still downloading), fit (crop / blur), crop position, converted file, thumbnail, duration, processing status, progress and error, created |
+| `clips`          | One clip, stored at 1080 × 1920 | name, source (upload / watched / pexels / pixabay / youtube), source id (unique per source; YouTube: video id @ start), page and download links, author and link, YouTube part (start and end) and licence, original size, length and file (shared by clips cut from it), source yes/no (a clip cut into pieces; holds them and isn't used in videos), parent source and the part of its original used (also set by trimming), pending cut (a YouTube source still downloading), fit (crop / blur), crop position across and down and zoom (1 to 3), converted file, thumbnail, duration, processing status, progress and error, created |
 | `clip_moods`     | Which moods a clip has         | clip, mood |
 | `fonts`          | A caption font                 | name, CSS family, file (for uploads), preset yes/no |
 | `caption_styles` | A named caption style          | name, font, settings JSON (`CaptionSettings` in `src/lib/caption-settings.ts`): Font settings (letter case: as written / ALL CAPS / all lower / Title Case; bold, italic, underline; box behind words), emphasis (on/off, size ×, colour, pop, its own bold/italic/underline), motion (appear, placement, lines, highlight colour, height) |
@@ -28,18 +29,18 @@ Analysis status runs: `uploaded` → `transcribing` (only without pasted lyrics)
 
 | Table              | Holds                        | Key fields |
 |--------------------|------------------------------|------------|
-| `builds`           | One press of "Build"         | song (empty once the song is deleted and its videos kept), song title kept for that case, part (and its start/end at the time), mode (batch / single), single mode (auto / step), batch size, moods, caption styles, pacing, status |
+| `builds`           | One press of "Build"         | band (kept when the song is deleted), song (empty once the song is deleted and its videos kept), song title kept for that case, part (and its start/end at the time), mode (batch / single), single mode (auto / step), batch size, moods, caption styles, pacing, status |
 | `videos`           | One rendered video           | build, number in the batch, video spec (everything Remotion needs: clips with in/out points, style, its part of the song when a batch uses several parts), render status and progress, error, MP4 file, overlay warnings, favourite yes/no, created |
-| `posts`            | One video on one platform    | video, platform, post text, YouTube title, scheduled time, status (scheduled / sending / sent / failed), Buffer post id, public link (if Buffer gives one), error |
-| `metric_snapshots` | A post's numbers on one day  | post, date, reach, impressions, views, likes, comments, shares, saves, follows (empty where the platform doesn't report it) |
-| `settings`         | App settings                 | Buffer key and channels, Pexels, Pixabay and YouTube keys, the secret that signs public video links, and per platform: channel, on by default, posting rhythm (days between posts and time) and last caption |
+| `posts`            | One video on one platform    | band (whose Buffer account sends it), video, platform, post text, YouTube title, scheduled time, status (scheduled / sending / sent / failed), Buffer post id, public link (if Buffer gives one), error |
+| `metric_snapshots` | A post's numbers on one day  | post, local date (one row per post per day; a later sync that day replaces it), numbers as JSON: reach, impressions, views, likes, comments, shares, saves, follows (left out where the platform doesn't report it) |
+| `settings`         | App settings                 | Shared: Pexels, Pixabay and YouTube keys, the secret that signs public video links. Per band, under `<key>@<band id>`: Buffer key and channels, the last metrics sync (`metrics.lastSync`: when, how many posts had numbers, metric types seen per platform, error), and per platform: channel, on by default, posting rhythm (days between posts and time) and last caption |
 
 ## How they link
 
 - A **song** has many words, one beat grid, many parts and many builds.
 - A **build** has many videos; a **video** has one post per platform it goes to; a **post** has one snapshot per day.
 - **Clips** and **moods** are many-to-many through `clip_moods`. Builds and recipes store the mood and style ids they use.
-- **Archiving** a song only sets `archived_at`: it leaves the Generate list and can't be used for new builds; everything else stays.
+- **Archiving** a song only sets `archived_at`: it leaves the Songs list and can't be used for new builds; everything else stays.
 - **Deleting** a song always deletes its words, beats, parts and audio files, and asks what to do with its videos:
   - *keep*: the builds stay with `song_id` empty and `song_title` set, so the MP4s remain playable, downloadable and postable (but can't be re-rendered);
   - *delete*: builds, videos and MP4 files go too, and posts not sent yet are cancelled.

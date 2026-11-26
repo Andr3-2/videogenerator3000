@@ -2,7 +2,8 @@
 import type { PlatformId } from "@/lib/platforms";
 
 export const POST_PLATFORMS: PlatformId[] = ["instagram", "youtube", "tiktok"];
-export const PLATFORM_COLOR: Record<PlatformId, string> = { instagram: "#d6249f", youtube: "#ff0000", tiktok: "#111111" };
+/** CSS colours (variables in globals.css, so TikTok's near-black turns grey in dark mode). */
+export const PLATFORM_COLOR: Record<PlatformId, string> = { instagram: "var(--platform-instagram)", youtube: "var(--platform-youtube)", tiktok: "var(--platform-tiktok)" };
 export const PLATFORM_NAME: Record<PlatformId, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
 export const EVERY_DAYS = [1, 2, 3, 4, 7] as const;
 export type EveryDays = (typeof EVERY_DAYS)[number];

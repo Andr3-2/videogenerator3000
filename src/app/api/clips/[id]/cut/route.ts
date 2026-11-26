@@ -9,12 +9,13 @@ type Ctx = { params: Promise<{ id: string }> };
 const Body = z.object({
   startMs: z.number().int().min(0),
   endMs: z.number().int().positive(),
-  pieceMs: z.union([z.literal(5000), z.literal(10000), z.literal(15000)]),
+  // 5, 10 or 15 s pieces, or null for one clip of exactly that part (0.5 to 60 s).
+  pieceMs: z.union([z.literal(5000), z.literal(10000), z.literal(15000), z.null()]),
   // The original's length as the browser measured it, for clips processed before the app stored it.
   originalDurationMs: z.number().int().positive().optional(),
 });
 
-// Cut a part of a clip's original into 5, 10 or 15 s clips. The clip becomes a source (a page holding them);
+// Cut a part of a clip's original into 5, 10 or 15 s clips, or into one clip of exactly that part. The clip becomes a source (a page holding them);
 // cutting a source again adds more clips to it.
 export async function POST(request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
@@ -30,6 +31,9 @@ export async function POST(request: Request, ctx: Ctx) {
     [clip] = await db.update(schema.clips).set({ originalDurationMs: b.originalDurationMs }).where(eq(schema.clips.id, id)).returning();
   }
   const result = await cutIntoClips(clip, b.startMs, b.endMs, b.pieceMs);
-  if (!result.ids.length && !result.skipped) return Response.json({ error: "Choose a part at least 3 seconds long." }, { status: 400 });
+  if (!result.ids.length && !result.skipped) {
+    const error = b.pieceMs === null ? "Choose a part between half a second and 60 seconds long." : "Choose a part at least 3 seconds long.";
+    return Response.json({ error }, { status: 400 });
+  }
   return Response.json(result, { status: 201 });
 }

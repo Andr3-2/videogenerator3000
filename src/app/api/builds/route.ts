@@ -98,6 +98,7 @@ export async function POST(request: Request) {
     const [build] = await tx
       .insert(schema.builds)
       .values({
+        bandId: song.bandId, // the song's band, whichever band is picked
         songId: b.songId,
         songTitle: song.title,
         partId: parts.length === 1 ? parts[0].partId : null,

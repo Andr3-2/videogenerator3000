@@ -8,11 +8,18 @@ import { Button } from "@/components/ui/button";
 import { pieces } from "@/lib/cut-pieces";
 import { cn, formatMs } from "@/lib/utils";
 import type { Clip } from "./clip-library";
+import { TrimEditor, type Trim } from "./trim-editor";
+import { CLIP_MAX_MS, CLIP_MIN_MS } from "@/lib/clip-framing";
 
 const short = (ms: number) => formatMs(ms).split(".")[0];
 
-/** Choose a part of a clip's original and cut it into 5, 10 or 15 s clips. Shown inside the clip dialog. */
+/**
+ * Choose a part of a clip's original and cut it into 5, 10 or 15 s clips ("Several clips"), or make one clip of exactly
+ * the part you pick ("One clip", on the zoomable timeline used for trimming). Shown inside the clip dialog.
+ */
 export function CutClip({ clip, onBack, onDone }: { clip: Clip; onBack: () => void; onDone: () => void }) {
+  const [make, setMake] = useState<"several" | "one">("several");
+  const [one, setOne] = useState<Trim>({ start: 0, end: Math.min(clip.originalDurationMs ?? 10_000, 10_000) });
   const video = useRef<HTMLVideoElement>(null);
   const [lengthMs, setLengthMs] = useState<number | null>(clip.originalDurationMs);
   const [playable, setPlayable] = useState(true);
@@ -43,18 +50,59 @@ export function CutClip({ clip, onBack, onDone }: { clip: Clip; onBack: () => vo
   async function cut() {
     setBusy(true);
     setError(null);
+    const body =
+      make === "one"
+        ? { startMs: one.start, endMs: one.end, pieceMs: null, originalDurationMs: lengthMs ?? undefined }
+        : { startMs: from, endMs: to, pieceMs: Number(pieceS) * 1000, originalDurationMs: lengthMs ?? undefined };
     const res = await fetch(`/api/clips/${clip.id}/cut`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ startMs: from, endMs: to, pieceMs: Number(pieceS) * 1000, originalDurationMs: lengthMs ?? undefined }),
+      body: JSON.stringify(body),
     });
     setBusy(false);
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Could not cut the clip.");
     onDone();
   }
 
+  const oneLength = one.end - one.start;
+  const oneOk = oneLength >= CLIP_MIN_MS && oneLength <= CLIP_MAX_MS;
+  const note = (
+    <p className="text-xs text-muted-foreground">
+      {clip.isSource
+        ? "The new clips are added to this source. Parts already cut aren't made twice."
+        : "This clip becomes a source: a page in the Library holding the new clips. Videos use the clips, not the source."}
+    </p>
+  );
+
+  if (make === "one")
+    return (
+      <div className="flex flex-col gap-4">
+        <MakeSwitch value={make} onChange={setMake} />
+        {lengthMs ? (
+          <TrimEditor clipId={clip.id} lengthMs={lengthMs} value={one} onChange={setOne} />
+        ) : (
+          <p className="rounded-md bg-secondary px-3 py-2 text-sm">This video&apos;s length isn&apos;t known yet, so use Several clips for now.</p>
+        )}
+        <p className="text-sm">
+          Makes <strong>one clip</strong> of {short(one.start)}–{short(one.end)} ({Math.round(oneLength / 100) / 10} s). It gets{" "}
+          {clip.isSource ? "this source" : "this clip"}&apos;s moods and framing.
+        </p>
+        {note}
+        {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
+        <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+          <Button variant="outline" onClick={onBack}>
+            <ArrowLeft aria-hidden /> Back
+          </Button>
+          <Button onClick={cut} disabled={busy || !oneOk || !lengthMs}>
+            <Scissors aria-hidden /> {busy ? "Cutting…" : "Cut 1 clip"}
+          </Button>
+        </div>
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-4">
+      <MakeSwitch value={make} onChange={setMake} />
       {playable ? (
         <video
           ref={video}
@@ -150,11 +198,7 @@ export function CutClip({ clip, onBack, onDone }: { clip: Clip; onBack: () => vo
         )}
       </p>
 
-      <p className="text-xs text-muted-foreground">
-        {clip.isSource
-          ? "The new clips are added to this source. Parts already cut aren't made twice."
-          : "This clip becomes a source: a page in the Library holding the new clips. Videos use the clips, not the source."}
-      </p>
+      {note}
 
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
       <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
@@ -166,5 +210,20 @@ export function CutClip({ clip, onBack, onDone }: { clip: Clip; onBack: () => vo
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Several clips of 5, 10 or 15 s from a stretch, or one clip of exactly the part you pick. */
+function MakeSwitch({ value, onChange }: { value: "several" | "one"; onChange: (v: "several" | "one") => void }) {
+  return (
+    <Segmented
+      label="Make"
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: "several", label: "Several clips" },
+        { value: "one", label: "One clip" },
+      ]}
+    />
   );
 }

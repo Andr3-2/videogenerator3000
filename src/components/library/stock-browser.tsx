@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import type { StockVideo, Shape } from "@/lib/stock";
 import { useRouter } from "next/navigation";
-import { CLIP_MAX_MS } from "@/lib/clip-framing";
+import { CLIP_MAX_MS, DEFAULT_FRAMING } from "@/lib/clip-framing";
 import { MAX_SOURCE_MS, pieces } from "@/lib/cut-pieces";
 import { formatMs } from "@/lib/utils";
 import { FramingEditor, type Framing } from "./framing-editor";
@@ -279,7 +279,7 @@ function StockDialog({
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [newNames, setNewNames] = useState<string[]>([]);
-  const [framing, setFraming] = useState<Framing>({ fit: "crop", cropX: 0.5 });
+  const [framing, setFraming] = useState<Framing>(DEFAULT_FRAMING);
   const [songs, setSongs] = useState<SongOption[]>([]);
   const [songId, setSongId] = useState("");
   const [part, setPart] = useState<{ startMs: number; endMs: number } | null>(null);

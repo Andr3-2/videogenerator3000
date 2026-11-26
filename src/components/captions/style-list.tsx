@@ -10,6 +10,7 @@ import { DEFAULT_CAPTION_SETTINGS, type CaptionSettings } from "@/lib/caption-se
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { CaptionVideo } from "@/remotion/caption-video";
 import { FRAME, sampleWords } from "@/remotion/timeline";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
 
@@ -51,7 +52,7 @@ export function StyleList() {
         </Button>
       </div>
       {styles === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <PageSkeleton cards={4} />
       ) : styles.length === 0 ? (
         <p className="text-sm text-muted-foreground">No caption styles yet. Make one to get started.</p>
       ) : (

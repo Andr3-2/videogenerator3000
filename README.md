@@ -20,7 +20,7 @@ Turns your songs into captioned vertical videos (1080×1920) and posts them thro
 
 **Posting setup:** connect Instagram, YouTube and TikTok in Buffer, create a personal API key (Buffer → Settings → API → Personal Access → New Key) and paste it in **Settings → Buffer**. Buffer can't take uploads: it downloads each video from a public link when it posts. The `cloudflared` service (a free Cloudflare quick tunnel, no account) gives your PC that link, and only signed links to finished MP4s work through it. The app hands each post to Buffer at its time, so **keep the PC and Docker running at post times**; a post that couldn't go out within 12 hours is marked missed, to reschedule from the calendar.
 
-The Dashboard is a placeholder for step 7. Caption fonts are bundled from Google Fonts / Fontsource (OFL; licences in `public/fonts/licences`), and you can upload your own.
+Several bands can share the app: pick or add one under Search in the menu (each has its own songs, posts, Buffer account and numbers; the clip library and caption styles are shared). On the first run a setup guide walks you through connecting Buffer, adding clips and uploading a song. Press Ctrl+K to jump anywhere and ? for keyboard shortcuts; the theme (light, dark or system) is in Settings, and the bottom of the menu shows what the app is doing. The Dashboard shows each posted video's numbers from Buffer, synced every 6 hours (or with **Sync now**) and kept as daily snapshots. Caption fonts are bundled from Google Fonts / Fontsource (OFL; licences in `public/fonts/licences`), and you can upload your own.
 
 ## What runs
 

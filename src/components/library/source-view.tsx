@@ -11,9 +11,10 @@ import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress
 import { Spinner } from "@/components/ui/spinner";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { formatMs } from "@/lib/utils";
-import { busy, ClipCard, ClipDialog, type Clip } from "./clip-library";
+import { busy, ClipCard, ClipDialog, neighbours, type Clip } from "./clip-library";
 import { CutClip } from "./cut-clip";
 import { MoodPicker, type Mood } from "./mood-picker";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 type Source = Clip & { clips: Clip[] };
 const SITE: Record<Clip["source"], string> = { upload: "Uploaded", watched: "Watched folder", pexels: "Pexels", pixabay: "Pixabay", youtube: "YouTube" };
@@ -55,7 +56,7 @@ export function SourceView({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [working, load]);
 
-  if (source === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (source === undefined) return <PageSkeleton tall />;
   if (source === null)
     return (
       <div className="flex flex-col items-start gap-3">
@@ -124,7 +125,11 @@ export function SourceView({ id }: { id: string }) {
       {/* Overview: how many clips this source made. */}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Clips" value={String(total)} icon={<Layers className="size-4" aria-hidden />} />
-        <Stat label="Ready" value={busyCount ? `${readyCount} of ${total}` : String(readyCount)} icon={busyCount ? <Spinner className="size-4" aria-hidden /> : undefined} />
+        <Stat
+          label="Ready"
+          value={busyCount ? `${readyCount} of ${total}` : String(readyCount)}
+          icon={busyCount ? <Spinner className="size-4" aria-hidden /> : undefined}
+        />
         <Stat label="Footage in clips" value={short(clipSeconds)} />
         <Stat label="Original" value={source.originalDurationMs ? short(source.originalDurationMs) : "–"} />
       </dl>
@@ -169,6 +174,7 @@ export function SourceView({ id }: { id: string }) {
 
       {open && (
         <ClipDialog
+          key={open.id}
           clip={open}
           moods={moods}
           onClose={() => setOpen(null)}
@@ -178,6 +184,10 @@ export function SourceView({ id }: { id: string }) {
             loadMoods();
             setStamp(Date.now());
           }}
+          nav={neighbours(source.clips, open, setOpen, () => {
+            load();
+            loadMoods();
+          })}
         />
       )}
       {cutting && (
@@ -358,13 +368,15 @@ function SourceMenu({ source, onDeleted }: { source: Source; onDeleted: () => vo
               <label className="flex items-start gap-2 rounded-md border p-3">
                 <input type="radio" name="keep" checked={keep} onChange={() => setKeep(true)} className="mt-0.5 accent-primary" />
                 <span>
-                  <span className="font-medium">Keep the clips</span> (recommended): they stay in the Library on their own, and the original video stays while they use it.
+                  <span className="font-medium">Keep the clips</span> (recommended): they stay in the Library on their own, and the original video stays while
+                  they use it.
                 </span>
               </label>
               <label className="flex items-start gap-2 rounded-md border p-3">
                 <input type="radio" name="keep" checked={!keep} onChange={() => setKeep(false)} className="mt-0.5 accent-primary" />
                 <span>
-                  <span className="font-medium">Delete the clips too</span>: the source, all {n} clips and the original video are removed. This can&apos;t be undone.
+                  <span className="font-medium">Delete the clips too</span>: the source, all {n} clips and the original video are removed. This can&apos;t be
+                  undone.
                 </span>
               </label>
             </div>

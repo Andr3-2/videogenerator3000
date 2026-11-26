@@ -1,12 +1,16 @@
 "use client";
 
 import { Magnet, Pause, Play, Repeat, ZoomIn } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onSpaceKey } from "@/components/player-surface";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import { Button } from "@/components/ui/button";
+import { cssVar, isDark, subscribeTheme } from "@/lib/theme";
 import { cn, formatMs } from "@/lib/utils";
+
+/** The waveform's colours from the current theme (a canvas can't read CSS variables itself). */
+const waveColors = () => ({ waveColor: cssVar("--muted-foreground"), progressColor: cssVar("--foreground"), cursorColor: cssVar("--foreground") });
 
 export type Range = { startMs: number; endMs: number };
 export type LineMark = { startMs: number; endMs: number; text: string };
@@ -43,6 +47,10 @@ export function WaveformCutter({
   const [loop, setLoop] = useState(true);
   const [snapOn, setSnapOn] = useState(true);
   const [zoom, setZoom] = useState(0);
+  const dark = useSyncExternalStore(subscribeTheme, isDark, () => false);
+  useEffect(() => {
+    ws.current?.setOptions(waveColors());
+  }, [dark]);
   // Handlers read the latest settings through refs, so the waveform is created only once.
   const opts = useRef({ loop, snapOn, lines, downbeats, onChange });
   useEffect(() => {
@@ -63,9 +71,7 @@ export function WaveformCutter({
       container: container.current,
       url: audioUrl,
       height: 112,
-      waveColor: "#a1a1aa",
-      progressColor: "#52525b",
-      cursorColor: "#18181b",
+      ...waveColors(),
       barWidth: 2,
       barGap: 1,
       barRadius: 2,

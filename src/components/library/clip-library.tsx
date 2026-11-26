@@ -1,18 +1,24 @@
 "use client";
 
-import { AlertTriangle, ExternalLink, FolderInput, Layers, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, FolderInput, Layers, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import { cn, formatMs } from "@/lib/utils";
 import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { CutClip } from "./cut-clip";
 import { FramingEditor, type Framing } from "./framing-editor";
+import { TrimEditor, type Trim } from "./trim-editor";
+import { ClipPreview } from "./clip-preview";
+import { Segmented } from "@/components/captions/controls";
+import { trimOf } from "@/lib/clip-framing";
 import { MoodPicker, type Mood } from "./mood-picker";
 
 export type Clip = {
@@ -26,6 +32,10 @@ export type Clip = {
   originalHeight: number | null;
   fit: "crop" | "blur";
   cropX: number;
+  cropY: number;
+  zoom: number;
+  /** Changes whenever the clip's file is made again: added to its picture and video links so they reload. */
+  version: string;
   durationMs: number | null;
   originalDurationMs: number | null;
   cutStartMs: number | null;
@@ -89,10 +99,12 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
           {moods.map((m) => (
             <FilterChip key={m.id} active={filter === m.id} onClick={() => setFilter(m.id)} label={m.name} count={m.clips} />
           ))}
-          {untaggedCount > 0 && <FilterChip active={filter === "untagged"} onClick={() => setFilter("untagged")} label="No mood yet" count={untaggedCount} warn />}
+          {untaggedCount > 0 && (
+            <FilterChip active={filter === "untagged"} onClick={() => setFilter("untagged")} label="No mood yet" count={untaggedCount} warn />
+          )}
         </div>
         <Button onClick={() => fileRef.current?.click()}>
-          <Upload aria-hidden /> Upload clips
+          <Upload aria-hidden /> Upload videos
         </Button>
         <input
           ref={fileRef}
@@ -110,11 +122,18 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
 
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <FolderInput className="size-4 shrink-0" aria-hidden />
-        Or drop clips into the <code className="rounded bg-secondary px-1">watch</code> folder inside the project: they show up here within a minute, ready for moods.
+        Or drop clips into the <code className="rounded bg-secondary px-1">watch</code> folder inside the project: they show up here within a minute, ready for
+        moods.
       </p>
 
       {clips === null ? (
-        <p className="text-sm text-muted-foreground">Loading clips…</p>
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3" role="status" aria-label="Loading clips">
+          {Array.from({ length: 6 }, (_, i) => (
+            <li key={i}>
+              <Skeleton className="aspect-[9/16]" />
+            </li>
+          ))}
+        </ul>
       ) : clips.length === 0 ? (
         <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           No clips yet. Upload your own, or find some in <span className="font-medium text-foreground">Find stock footage</span>.
@@ -123,10 +142,16 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
           {shown.map((c) => (
             <li key={c.id}>
-              <ClipCard clip={c} stamp={stamp} moodNames={c.moodIds.map(moodName)} onOpen={() => (c.isSource ? router.push(`/library/${c.id}`) : setOpen(c))} onRetry={async () => {
-                await fetch(`/api/clips/${c.id}/retry`, { method: "POST" });
-                load();
-              }} />
+              <ClipCard
+                clip={c}
+                stamp={stamp}
+                moodNames={c.moodIds.map(moodName)}
+                onOpen={() => (c.isSource ? router.push(`/library/${c.id}`) : setOpen(c))}
+                onRetry={async () => {
+                  await fetch(`/api/clips/${c.id}/retry`, { method: "POST" });
+                  load();
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -134,6 +159,7 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
 
       {open && (
         <ClipDialog
+          key={open.id}
           clip={open}
           moods={moods}
           onClose={() => setOpen(null)}
@@ -144,6 +170,15 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
             setStamp(Date.now());
           }}
           onCut={() => router.push(`/library/${open.id}`)}
+          nav={neighbours(
+            shown.filter((c) => !c.isSource),
+            open,
+            setOpen,
+            () => {
+              load();
+              reloadMoods();
+            },
+          )}
         />
       )}
       {uploadFiles && (
@@ -179,66 +214,84 @@ function FilterChip({ active, onClick, label, count, warn }: { active: boolean; 
   );
 }
 
-export function ClipCard({ clip, stamp, moodNames, onOpen, onRetry }: { clip: Clip; stamp: number; moodNames: string[]; onOpen: () => void; onRetry: () => void }) {
+export function ClipCard({
+  clip,
+  stamp,
+  moodNames,
+  onOpen,
+  onRetry,
+}: {
+  clip: Clip;
+  stamp: number;
+  moodNames: string[];
+  onOpen: () => void;
+  onRetry: () => void;
+}) {
   const [hover, setHover] = useState(false);
   const ready = clip.status === "done";
   const source = clip.isSource;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative">
-      {/* A source looks like a stack of clips. */}
-      {source && (
-        <>
-          <div aria-hidden className="absolute inset-x-3 -top-2 h-full rounded-lg border bg-zinc-300" />
-          <div aria-hidden className="absolute inset-x-1.5 -top-1 h-full rounded-lg border bg-zinc-400" />
-        </>
-      )}
-      <button
-        type="button"
-        onClick={onOpen}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        onFocus={() => setHover(true)}
-        onBlur={() => setHover(false)}
-        aria-label={`${source ? "Open source" : "Open clip"} ${clip.name ?? ""}`}
-        className="relative block aspect-[9/16] w-full overflow-hidden rounded-lg border bg-zinc-900 text-left focus-visible:outline-2"
-      >
-        {ready && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/api/clips/${clip.id}/thumb?v=${stamp}`} alt="" className="absolute inset-0 size-full object-cover" />
+        {/* A source looks like a stack of clips. */}
+        {source && (
+          <>
+            <div aria-hidden className="absolute inset-x-3 -top-2 h-full rounded-lg border bg-zinc-300" />
+            <div aria-hidden className="absolute inset-x-1.5 -top-1 h-full rounded-lg border bg-zinc-400" />
+          </>
         )}
-        {ready && hover && !source && <video src={`/api/clips/${clip.id}/file`} className="absolute inset-0 size-full object-cover" autoPlay muted loop playsInline />}
-        {source && ready && (
-          <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-white">
-            {clip.busyCount > 0 ? <Spinner className="size-3" aria-hidden /> : <Layers className="size-3" aria-hidden />}
-            {clip.busyCount > 0 ? `${clip.readyCount}/${clip.clipCount} clips` : `${clip.clipCount} clip${clip.clipCount === 1 ? "" : "s"}`}
-          </span>
-        )}
-        {!ready && busy(clip) && (
-          <div className="absolute inset-0 flex flex-col justify-end gap-2 bg-zinc-900 p-3 text-white">
-            <Badge variant="info" className="gap-1.5 self-start">
-              <Spinner className="size-3" aria-hidden /> {clip.status === "queued" ? "Waiting" : "Processing"}
-            </Badge>
-            <Progress value={clip.progress * 100} className="[&_[role=progressbar]]:bg-white/20">
-              <ProgressLabel className="text-xs font-normal text-white/80">
-                {source ? "Downloading, then cutting" : clip.source === "pexels" || clip.source === "pixabay" || clip.source === "youtube" ? "Downloading and converting" : "Converting"}
-              </ProgressLabel>
-              <ProgressValue className="text-xs text-white/80" />
-            </Progress>
-          </div>
-        )}
-        {clip.status === "failed" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-zinc-900 p-3 text-center text-xs text-white">
-            <AlertTriangle className="size-5 text-amber-400" aria-hidden />
-            <span className="line-clamp-4">{clip.error ?? "Processing failed."}</span>
-          </div>
-        )}
-        {ready && (source ? clip.originalDurationMs : clip.durationMs) ? (
-          <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] tabular-nums text-white">
-            {formatMs(source ? clip.originalDurationMs : clip.durationMs).split(".")[0]}
-          </span>
-        ) : null}
-      </button>
+        <button
+          type="button"
+          onClick={onOpen}
+          onMouseEnter={() => setHover(true)}
+          onMouseLeave={() => setHover(false)}
+          onFocus={() => setHover(true)}
+          onBlur={() => setHover(false)}
+          aria-label={`${source ? "Open source" : "Open clip"} ${clip.name ?? ""}`}
+          className="relative block aspect-[9/16] w-full overflow-hidden rounded-lg border bg-zinc-900 text-left focus-visible:outline-2"
+        >
+          {ready && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/api/clips/${clip.id}/thumb?v=${stamp}-${clip.version}`} alt="" className="absolute inset-0 size-full object-cover" />
+          )}
+          {ready && hover && !source && (
+            <video src={`/api/clips/${clip.id}/file?v=${clip.version}`} className="absolute inset-0 size-full object-cover" autoPlay muted loop playsInline />
+          )}
+          {source && ready && (
+            <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-white">
+              {clip.busyCount > 0 ? <Spinner className="size-3" aria-hidden /> : <Layers className="size-3" aria-hidden />}
+              {clip.busyCount > 0 ? `${clip.readyCount}/${clip.clipCount} clips` : `${clip.clipCount} clip${clip.clipCount === 1 ? "" : "s"}`}
+            </span>
+          )}
+          {!ready && busy(clip) && (
+            <div className="absolute inset-0 flex flex-col justify-end gap-2 bg-zinc-900 p-3 text-white">
+              <Badge variant="info" className="gap-1.5 self-start">
+                <Spinner className="size-3" aria-hidden /> {clip.status === "queued" ? "Waiting" : "Processing"}
+              </Badge>
+              <Progress value={clip.progress * 100} className="[&_[role=progressbar]]:bg-white/20">
+                <ProgressLabel className="text-xs font-normal text-white/80">
+                  {source
+                    ? "Downloading, then cutting"
+                    : clip.source === "pexels" || clip.source === "pixabay" || clip.source === "youtube"
+                      ? "Downloading and converting"
+                      : "Converting"}
+                </ProgressLabel>
+                <ProgressValue className="text-xs text-white/80" />
+              </Progress>
+            </div>
+          )}
+          {clip.status === "failed" && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-zinc-900 p-3 text-center text-xs text-white">
+              <AlertTriangle className="size-5 text-amber-400" aria-hidden />
+              <span className="line-clamp-4">{clip.error ?? "Processing failed."}</span>
+            </div>
+          )}
+          {ready && (source ? clip.originalDurationMs : clip.durationMs) ? (
+            <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] tabular-nums text-white">
+              {formatMs(source ? clip.originalDurationMs : clip.durationMs).split(".")[0]}
+            </span>
+          ) : null}
+        </button>
       </div>
       {clip.status === "failed" ? (
         <Button size="sm" variant="outline" onClick={onRetry}>
@@ -261,12 +314,26 @@ export function ClipCard({ clip, stamp, moodNames, onOpen, onRetry }: { clip: Cl
   );
 }
 
+/** Previous / next for the clip dialog, within the clips listed behind it (in the order shown). */
+export function neighbours(list: Clip[], open: Clip, setOpen: (c: Clip) => void, onChanged: () => void) {
+  const i = list.findIndex((c) => c.id === open.id);
+  if (i < 0) return undefined;
+  return {
+    prev: i > 0 ? () => setOpen(list[i - 1]) : undefined,
+    next: i < list.length - 1 ? () => setOpen(list[i + 1]) : undefined,
+    position: i + 1,
+    total: list.length,
+    onChanged,
+  };
+}
+
 export function ClipDialog({
   clip,
   moods,
   onClose,
   onSaved,
   onCut,
+  nav,
 }: {
   clip: Clip;
   moods: Mood[];
@@ -274,29 +341,64 @@ export function ClipDialog({
   onSaved: () => void;
   /** After cutting: the clip is now a source. */
   onCut?: () => void;
+  /**
+   * Previous / next clip in the list the dialog was opened from (arrows on the player, ← / →, and the buttons
+   * under the details). Unsaved changes are saved first; `onChanged` then refreshes the list behind the dialog.
+   */
+  nav?: { prev?: () => void; next?: () => void; position: number; total: number; onChanged: () => void };
 }) {
   const [selected, setSelected] = useState(clip.moodIds);
   const [newNames, setNewNames] = useState<string[]>([]);
-  const [framing, setFraming] = useState<Framing>({ fit: clip.fit, cropX: clip.cropX });
+  const [framing, setFraming] = useState<Framing>({ fit: clip.fit, cropX: clip.cropX, cropY: clip.cropY, zoom: clip.zoom });
+  const initialTrim = trimOf(clip);
+  const [trim, setTrim] = useState<Trim>({ start: initialTrim.start, end: initialTrim.end });
+  const [tab, setTab] = useState<"moods" | "trim" | "crop">("moods");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [cutting, setCutting] = useState(false);
   const clipVideo = useRef<HTMLVideoElement>(null);
   usePauseWhenHidden(clipVideo);
-  const reframed = framing.fit !== clip.fit || Math.abs(framing.cropX - clip.cropX) > 0.001;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+  const reframed = framing.fit !== clip.fit || !near(framing.cropX, clip.cropX) || !near(framing.cropY, clip.cropY) || !near(framing.zoom, clip.zoom);
+  const retrimmed = trim.start !== initialTrim.start || trim.end !== initialTrim.end;
+  const reconvert = reframed || retrimmed;
+  // Trim and crop need the original file, kept for every clip the app converted itself.
+  const editable = clip.status === "done" && !clip.isSource && !!clip.originalWidth;
 
-  async function save() {
+  const dirty = reconvert || newNames.length > 0 || selected.length !== clip.moodIds.length || selected.some((m) => !clip.moodIds.includes(m));
+
+  async function persist() {
     setSaving(true);
     setError(null);
     const res = await fetch(`/api/clips/${clip.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ moodIds: selected, moodNames: newNames, ...(reframed ? framing : {}) }),
+      body: JSON.stringify({
+        moodIds: selected,
+        moodNames: newNames,
+        ...(reframed ? framing : {}),
+        ...(retrimmed ? { cutStartMs: trim.start, cutEndMs: trim.end } : {}),
+      }),
     });
     setSaving(false);
-    if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Could not save the clip.");
-    onSaved();
+    if (!res.ok) setError((await res.json().catch(() => null))?.error ?? "Could not save the clip.");
+    return res.ok;
+  }
+
+  async function save() {
+    if (await persist()) onSaved();
+  }
+
+  /** Move to the previous or next clip, saving this one's changes first (it stays put if saving fails). */
+  async function go(to: (() => void) | undefined) {
+    if (!to || saving) return;
+    if (dirty) {
+      if (!(await persist())) return;
+      toast({ title: `"${clip.name ?? "Clip"}" saved` });
+      nav?.onChanged();
+    }
+    to();
   }
 
   async function remove() {
@@ -317,17 +419,37 @@ export function ClipDialog({
       <div className="flex flex-wrap items-start gap-6">
         {/* As tall as the window allows, at 9:16. */}
         {clip.status === "done" ? (
-          <PlayerSurface target={clipVideo} className="shrink-0 self-start">
-            <video
-              ref={clipVideo}
-              src={`/api/clips/${clip.id}/file`}
-              className="block aspect-[9/16] h-[min(68vh,42rem)] max-w-[calc(100vw-4rem)] rounded-lg border bg-black object-cover"
-              autoPlay
-              muted
-              loop
-              playsInline
-              controls
-            />
+          <PlayerSurface
+            target={clipVideo}
+            className="shrink-0 self-start"
+            onPrev={nav?.prev ? () => go(nav.prev) : undefined}
+            onNext={nav?.next ? () => go(nav.next) : undefined}
+            prevLabel="Previous clip"
+            nextLabel="Next clip"
+          >
+            {/* With unsaved trim or crop changes, a live preview of them; otherwise the clip as it is. */}
+            {reconvert && editable ? (
+              <ClipPreview
+                clipId={clip.id}
+                width={clip.originalWidth!}
+                height={clip.originalHeight!}
+                framing={framing}
+                trim={trim}
+                video={clipVideo}
+                className="block aspect-[9/16] h-[min(68vh,42rem)] max-w-[calc(100vw-4rem)] rounded-lg border"
+              />
+            ) : (
+              <video
+                ref={clipVideo}
+                src={`/api/clips/${clip.id}/file?v=${clip.version}`}
+                className="block aspect-[9/16] h-[min(68vh,42rem)] max-w-[calc(100vw-4rem)] rounded-lg border bg-black object-cover"
+                autoPlay
+                muted
+                loop
+                playsInline
+                controls
+              />
+            )}
           </PlayerSurface>
         ) : (
           <div className="flex aspect-[9/16] h-[min(68vh,42rem)] shrink-0 items-center justify-center self-start rounded-lg border bg-zinc-900 text-sm text-white/70">
@@ -335,6 +457,20 @@ export function ClipDialog({
           </div>
         )}
         <div className="flex min-w-60 flex-1 flex-col gap-5">
+          {nav && nav.total > 1 && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border bg-secondary/40 p-1">
+              <Button variant="ghost" size="sm" onClick={() => go(nav.prev)} disabled={!nav.prev || saving}>
+                <ChevronLeft aria-hidden /> Previous
+              </Button>
+              <span className="text-center text-xs tabular-nums text-muted-foreground">
+                Clip {nav.position} of {nav.total}
+                {dirty && <span className="block">Changes save when you move on</span>}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => go(nav.next)} disabled={!nav.next || saving}>
+                Next <ChevronRight aria-hidden />
+              </Button>
+            </div>
+          )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="text-muted-foreground">From</dt>
             <dd>
@@ -362,7 +498,7 @@ export function ClipDialog({
                 <dt className="text-muted-foreground">Original</dt>
                 <dd className="tabular-nums">
                   {clip.originalWidth} × {clip.originalHeight}
-                  {clip.originalDurationMs ?? clip.durationMs ? ` · ${formatMs(clip.originalDurationMs ?? clip.durationMs).split(".")[0]}` : ""}
+                  {(clip.originalDurationMs ?? clip.durationMs) ? ` · ${formatMs(clip.originalDurationMs ?? clip.durationMs).split(".")[0]}` : ""}
                 </dd>
               </>
             )}
@@ -375,28 +511,55 @@ export function ClipDialog({
               </>
             )}
           </dl>
-          <MoodPicker
-            moods={moods}
-            selected={selected}
-            newNames={newNames}
-            onChange={(s, n) => {
-              setSelected(s);
-              setNewNames(n);
-            }}
-          />
-          {clip.status === "done" && (
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">Framing</span>
-              <FramingEditor image={`/api/clips/${clip.id}/frame`} width={clip.originalWidth} height={clip.originalHeight} value={framing} onChange={setFraming} />
-              {reframed && <p className="text-xs text-muted-foreground">Saving converts the clip again from its original. Videos already made keep the old framing.</p>}
-            </div>
+          {editable && (
+            <Segmented
+              label="Edit"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "moods", label: "Moods" },
+                { value: "trim", label: retrimmed ? "Trim •" : "Trim" },
+                { value: "crop", label: reframed ? "Crop •" : "Crop" },
+              ]}
+            />
+          )}
+          {tab === "moods" || !editable ? (
+            <MoodPicker
+              moods={moods}
+              selected={selected}
+              newNames={newNames}
+              onChange={(s, n) => {
+                setSelected(s);
+                setNewNames(n);
+              }}
+            />
+          ) : tab === "trim" ? (
+            <TrimEditor clipId={clip.id} lengthMs={initialTrim.length} value={trim} onChange={setTrim} />
+          ) : (
+            <FramingEditor
+              image={`/api/clips/${clip.id}/frame?v=${clip.version}`}
+              width={clip.originalWidth}
+              height={clip.originalHeight}
+              value={framing}
+              onChange={setFraming}
+            />
+          )}
+          {reconvert && (
+            <p className="text-xs text-muted-foreground">
+              Saving updates this clip: it&apos;s made again from its original
+              {retrimmed && reframed ? " with the new part and crop" : retrimmed ? " with the new part" : " with the new crop"}, in place of the current one (no
+              new clip is added). That takes a moment. Videos you&apos;ve already made don&apos;t change.
+            </p>
           )}
         </div>
       </div>
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
       {confirmDelete ? (
         <div className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-950">
-          <p>Delete this clip and its files? Videos already made keep it (it&apos;s part of their MP4), but it won&apos;t be used again. This can&apos;t be undone.</p>
+          <p>
+            Delete this clip and its files? Videos already made keep it (it&apos;s part of their MP4), but it won&apos;t be used again. This can&apos;t be
+            undone.
+          </p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>
               Cancel
@@ -423,7 +586,7 @@ export function ClipDialog({
               Cancel
             </Button>
             <Button onClick={save} disabled={saving}>
-              {saving ? "Saving…" : reframed ? "Save and convert again" : "Save"}
+              {saving ? "Saving…" : reconvert ? "Save and update the clip" : "Save"}
             </Button>
           </div>
         </div>
@@ -467,7 +630,7 @@ function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods:
   }
 
   return (
-    <Dialog open onClose={() => progress === null && onClose()} title={`Upload ${files.length} clip${files.length === 1 ? "" : "s"}`}>
+    <Dialog open onClose={() => progress === null && onClose()} title={`Upload ${files.length} video${files.length === 1 ? "" : "s"}`}>
       <ul className="max-h-32 overflow-y-auto text-sm text-muted-foreground">
         {files.map((f) => (
           <li key={f.name + f.size}>
@@ -476,7 +639,7 @@ function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods:
         ))}
       </ul>
       <MoodPicker
-        label="Moods for these clips (you can change them later)"
+        label="Moods for these videos and the clips cut from them (you can change them later)"
         moods={moods}
         selected={selected}
         newNames={newNames}
@@ -492,7 +655,10 @@ function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods:
         </Progress>
       )}
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
-      <p className="text-xs text-muted-foreground">Square and horizontal clips are cropped to the centre at first; open a clip afterwards to change its framing.</p>
+      <p className="text-xs text-muted-foreground">
+        Each video becomes a source: a page in the Library keeping the whole video. Open it and press Cut more clips to make clips from it, several at
+        once or one exact part. Square and horizontal videos are cropped to the centre at first; each clip&apos;s crop can be changed.
+      </p>
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button variant="outline" onClick={onClose} disabled={progress !== null}>
           Cancel

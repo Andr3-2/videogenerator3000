@@ -13,6 +13,7 @@ import { PostDialog } from "@/components/posting/post-dialog";
 import { PostItem, type PostRow } from "@/components/posting/post-items";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Video = {
   id: string;
@@ -72,7 +73,13 @@ export function VideoView({ id }: { id: string }) {
   }, [busy, postsMoving, load]);
 
   if (missing) return <p className="text-sm text-muted-foreground">This video doesn&apos;t exist any more.</p>;
-  if (!video) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!video)
+    return (
+      <div className="flex flex-col items-center gap-4" role="status" aria-label="Loading">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="aspect-[9/16] w-full max-w-[360px] rounded-xl" />
+      </div>
+    );
 
   async function retry() {
     await fetch(`/api/videos/${id}/rerender`, { method: "POST" });
@@ -139,7 +146,7 @@ export function VideoView({ id }: { id: string }) {
               </div>
               <PlayerSurface
                 target={videoRef}
-                className="mx-auto w-full max-w-[360px] cursor-pointer overflow-hidden rounded-xl border bg-black shadow-sm"
+                className="mx-auto w-full max-w-[360px] animate-pop-in cursor-pointer overflow-hidden rounded-xl border bg-black shadow-sm"
                 onPrev={video.prevId ? () => router.push(`/videos/${video.prevId}`) : undefined}
                 onNext={video.nextId ? () => router.push(`/videos/${video.nextId}`) : undefined}
                 prevLabel="Previous video"
@@ -169,7 +176,13 @@ export function VideoView({ id }: { id: string }) {
           ) : (
             <div className="flex aspect-[9/16] w-full max-w-[360px] flex-col items-center justify-center gap-4 self-center rounded-xl border bg-card p-6 text-center">
               <p className="font-medium">{video.status === "queued" ? "Waiting to render…" : `Rendering… ${pct}%`}</p>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div
+                className="h-2 w-full overflow-hidden rounded-full bg-secondary"
+                role="progressbar"
+                aria-valuenow={pct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
                 <div className="h-full bg-primary transition-[width]" style={{ width: `${video.status === "queued" ? 0 : pct}%` }} />
               </div>
               <p className="text-xs text-muted-foreground">Renders run on your PC&apos;s CPU. You can leave this page; it keeps going.</p>
@@ -196,7 +209,11 @@ export function VideoView({ id }: { id: string }) {
                 variant="outline"
                 aria-pressed={video.isFavourite}
                 onClick={async () => {
-                  await fetch(`/api/videos/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isFavourite: !video.isFavourite }) });
+                  await fetch(`/api/videos/${id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ isFavourite: !video.isFavourite }),
+                  });
                   load();
                 }}
               >
@@ -229,7 +246,9 @@ export function VideoView({ id }: { id: string }) {
           <div className="flex flex-col gap-2">
             <h2 className="text-sm font-semibold">Posts</h2>
             {posts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Not posted yet. Post… sends it to Instagram, YouTube and TikTok through Buffer, now or on a schedule.</p>
+              <p className="text-sm text-muted-foreground">
+                Not posted yet. Post… sends it to Instagram, YouTube and TikTok through Buffer, now or on a schedule.
+              </p>
             ) : (
               posts.map((p) => <PostItem key={p.id} post={p} onChanged={load} />)
             )}

@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { StyleDesigner } from "@/components/captions/style-designer";
+import { Page } from "@/components/shell/page";
+import { PageSkeleton } from "@/components/ui/skeleton";
 
 async function Designer({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -8,8 +10,10 @@ async function Designer({ params }: { params: Promise<{ id: string }> }) {
 
 export default function CaptionStylePage({ params }: PageProps<"/captions/[id]">) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading caption style…</p>}>
-      <Designer params={params} />
-    </Suspense>
+    <Page>
+      <Suspense fallback={<PageSkeleton />}>
+        <Designer params={params} />
+      </Suspense>
+    </Page>
   );
 }

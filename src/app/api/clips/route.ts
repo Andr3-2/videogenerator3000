@@ -59,11 +59,13 @@ export async function POST(request: Request) {
     const id = randomUUID();
     const ext = path.extname(file.name).toLowerCase();
     await writeFile(path.join(originals, `${id}${ext}`), Buffer.from(await file.arrayBuffer()));
+    // An imported video is a source: a page keeping the whole video, where clips are cut from it.
     await db.insert(schema.clips).values({
       id,
       source: "upload",
       sourceId: id,
       name: file.name,
+      isSource: true,
       originalPath: path.join("clips", "originals", `${id}${ext}`),
       status: "queued",
     });

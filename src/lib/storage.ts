@@ -10,6 +10,7 @@ export const dirs = {
   clips: path.join(DATA_DIR, "clips"),
   fonts: path.join(DATA_DIR, "fonts"),
   renders: path.join(DATA_DIR, "renders"),
+  bands: path.join(DATA_DIR, "bands"), // logos
 };
 
 export async function ensureDir(dir: string) {

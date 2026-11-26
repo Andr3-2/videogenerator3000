@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Upload, Search } from "lucide-react";
+import { Plus, Search, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { AnalysisProgress, StatusBadge, isBusy, type AnalysisStatus } from "./status-badge";
 import { cn, formatMs } from "@/lib/utils";
@@ -67,49 +69,71 @@ export function SongList() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">Song</h2>
+        <h1 className="text-3xl font-bold tracking-tight">Songs</h1>
+        <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
+          <Plus aria-hidden /> {uploading ? "Uploading…" : "New song"}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex w-full max-w-[32rem] flex-wrap items-center justify-end gap-2">
-        <div role="group" aria-label="Which songs" className="inline-flex rounded-md border bg-card p-0.5">
-          {[
-            { value: false, label: "Active" },
-            { value: true, label: "Archived" },
-          ].map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              aria-pressed={archived === o.value}
-              onClick={() => setArchived(o.value)}
-              className={cn(
-                "min-h-8 rounded px-3 text-sm",
-                archived === o.value ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md border bg-card px-3">
-          <Search className="size-4 text-muted-foreground" aria-hidden />
-          <input
-            type="search"
-            aria-label="Search songs"
-            placeholder="Search songs"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-          />
-        </label>
+          <div role="group" aria-label="Which songs" className="inline-flex rounded-md border bg-card p-0.5">
+            {[
+              { value: false, label: "Active" },
+              { value: true, label: "Archived" },
+            ].map((o) => (
+              <button
+                key={o.label}
+                type="button"
+                aria-pressed={archived === o.value}
+                onClick={() => setArchived(o.value)}
+                className={cn(
+                  "min-h-8 rounded px-3 text-sm",
+                  archived === o.value ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
+                )}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md border bg-card px-3">
+            <Search className="size-4 text-muted-foreground" aria-hidden />
+            <input
+              type="search"
+              aria-label="Search songs"
+              placeholder="Search songs"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            />
+          </label>
         </div>
       </div>
+      <Input
+        ref={fileRef}
+        id="song-file"
+        type="file"
+        accept=".mp3,.wav,.flac,.m4a,audio/*"
+        className="hidden"
+        disabled={uploading}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) upload(f);
+        }}
+      />
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
+      {songs && songs.length === 0 && !q && !archived && (
+        <p className="text-sm text-muted-foreground">Upload a song to start: it gets transcribed and analysed, then you can cut parts of it into videos.</p>
+      )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
-        {songs?.map((s) => (
+        {!songs && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)}
+        {songs?.map((s, i) => (
           <Link
             key={s.id}
             href={`/songs/${s.id}`}
-            className="flex min-h-36 flex-col gap-2.5 rounded-xl border bg-card p-4 hover:border-foreground"
+            style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
+            className="flex min-h-36 animate-rise-in flex-col gap-2.5 rounded-xl border bg-card p-4 transition-[border-color,box-shadow,translate] hover:-translate-y-0.5 hover:border-foreground hover:shadow-md"
           >
             <span className="flex items-center justify-between gap-2">
               <span className="font-semibold">{s.title}</span>
@@ -122,26 +146,20 @@ export function SongList() {
           </Link>
         ))}
         {!archived && (
-        <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-zinc-400 bg-card p-4 text-center">
-          <Upload className="size-5" aria-hidden />
-          <span className="text-sm font-semibold">{uploading ? "Uploading…" : "Upload song"}</span>
-          <span className="text-xs text-muted-foreground">MP3, WAV, FLAC or M4A</span>
-          <Input
-            ref={fileRef}
-            type="file"
-            accept=".mp3,.wav,.flac,.m4a,audio/*"
-            className="hidden"
-            disabled={uploading}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) upload(f);
-            }}
-          />
-        </label>
+          <label
+            htmlFor="song-file"
+            className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-muted-foreground/50 bg-card p-4 text-center transition-colors hover:border-foreground"
+          >
+            <Upload className="size-5" aria-hidden />
+            <span className="text-sm font-semibold">{uploading ? "Uploading…" : "Upload song"}</span>
+            <span className="text-xs text-muted-foreground">MP3, WAV, FLAC or M4A</span>
+          </label>
         )}
       </div>
       {songs && songs.length === 0 && q && <p className="text-sm text-muted-foreground">No songs match “{q}”.</p>}
-      {songs && songs.length === 0 && !q && archived && <p className="text-sm text-muted-foreground">No archived songs. Archive a song from its page (⋯ menu) to hide it here.</p>}
+      {songs && songs.length === 0 && !q && archived && (
+        <p className="text-sm text-muted-foreground">No archived songs. Archive a song from its page (⋯ menu) to hide it here.</p>
+      )}
     </section>
   );
 }

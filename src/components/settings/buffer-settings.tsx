@@ -11,7 +11,12 @@ import type { PlatformId } from "@/lib/platforms";
 import { EVERY_DAYS, everyLabel, PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS, type PostingDefaults } from "@/lib/posting";
 
 type Channel = { id: string; service: PlatformId; name: string; displayName: string | null; avatar: string | null; isDisconnected: boolean };
-type State = { key: string | null; channels: Channel[]; defaults: PostingDefaults };
+type State = {
+  band: { id: string; name: string } | null;
+  key: string | null;
+  channels: Channel[];
+  defaults: PostingDefaults;
+};
 type Link = { ok: true; url: string } | { ok: false; url: string | null; reason: string };
 
 /** Settings → Buffer: the key, the channel for each platform, default platforms and rhythm, and the public video link. */
@@ -54,17 +59,21 @@ export function BufferSettings() {
 
   async function change(platform: PlatformId, patch: Partial<PostingDefaults[PlatformId]>) {
     setState((s) => s && { ...s, defaults: { ...s.defaults, [platform]: { ...s.defaults[platform], ...patch } } });
-    const res = await fetch("/api/settings/buffer", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ platform, ...patch }) });
+    const res = await fetch("/api/settings/buffer", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform, ...patch }),
+    });
     if (res.ok) setState(await res.json());
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Buffer</CardTitle>
+        <CardTitle>Buffer{state?.band ? ` for ${state.band.name}` : ""}</CardTitle>
         <CardDescription>
-          Posting goes through Buffer: connect Instagram, YouTube and TikTok inside Buffer, then paste a personal API key here. The app sends each post when
-          it&apos;s due, so keep this PC and the app running at post times.
+          Posting goes through Buffer, with a Buffer account for each band: connect the band&apos;s Instagram, YouTube and TikTok inside Buffer, then paste that
+          account&apos;s personal API key here. The app sends each post when it&apos;s due, so keep this PC and the app running at post times.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
