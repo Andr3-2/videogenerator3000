@@ -5,6 +5,8 @@ import IORedis from "ioredis";
 import { db, schema } from "../src/db";
 import { processClip, scanWatchedFolder, updateYtDlp } from "./clips";
 import { ensureBands } from "../src/lib/bands";
+import { failureMessage } from "../src/lib/disk-space";
+import { DATA_DIR } from "../src/lib/storage";
 import { syncAllBands } from "../src/lib/metrics";
 import { convertImportsToSources } from "../src/lib/clip-sources";
 import { postingRound, recoverPosts, sweepHosted } from "./posting";
@@ -38,8 +40,7 @@ const render = new Worker(
         console.log(`[render] ${videoId} cancelled`);
         return; // its video is gone; nothing to record
       }
-      const message = err instanceof Error ? err.message.split("\n")[0].slice(0, 300) : String(err);
-      await setVideo({ status: "failed", error: message });
+      await setVideo({ status: "failed", error: await failureMessage(err, DATA_DIR) });
       throw err;
     }
   },
@@ -63,8 +64,7 @@ const clips = new Worker(
       });
       console.log(`[clips] ${clipId} ready`);
     } catch (err) {
-      const message = err instanceof Error ? err.message.split("\n")[0].slice(0, 300) : String(err);
-      await setClip({ status: "failed", error: message });
+      await setClip({ status: "failed", error: await failureMessage(err, DATA_DIR) });
       throw err;
     }
   },

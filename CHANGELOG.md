@@ -4,6 +4,14 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.3.1 — 2026-12-02
+
+### Fixed
+- Downloading a YouTube video shows its progress instead of staying at 0%.
+- When the disk is full, a download or render says so ("The disk is full…") instead of failing without a clear reason.
+- Updating to 0.3.0 could leave the database on the old version, which broke the Posts pages and posting. The app now stops at startup and explains what to run when the database can't be updated.
+- Spinners keep turning (more slowly) when Windows or macOS is set to reduce animations, so a running job doesn't look frozen.
+
 ## 0.3.0 — 2026-12-02
 
 ### New

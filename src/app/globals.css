@@ -335,4 +335,9 @@ dialog.drawer[open] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  /* Except spinners: a still one looks like the job froze. They turn slower instead. */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
 }

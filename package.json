@@ -1,13 +1,13 @@
 {
   "name": "vg3000",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:push": "drizzle-kit push --force",
+    "db:push": "tsx src/db/push.ts",
     "db:seed": "tsx src/db/seed.ts",
     "worker": "tsx worker/index.ts",
     "typecheck": "tsc --noEmit",

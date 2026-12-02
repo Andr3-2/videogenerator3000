@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { CLIP_MAX_MS, ffmpegFilter, isVertical } from "../src/lib/clip-framing";
 import { cutIntoClips } from "../src/lib/clip-cut";
+import { looksLikeDiskFull } from "../src/lib/disk-space";
 import { enqueueClip } from "../src/lib/queue";
 import { DATA_DIR, dirs } from "../src/lib/storage";
 
@@ -92,16 +93,19 @@ async function downloadYouTube(url: string, startMs: number, endMs: number, base
       "-f", "bv*", "-S", "res:1080,vcodec:h264,ext:mp4",
       // Exact cuts re-encode the part; a source (cut into clips later, on its own timeline) skips that to save time.
       "--download-sections", `*${startMs / 1000}-${endMs / 1000}`, ...(exact ? ["--force-keyframes-at-cuts"] : []),
+      // yt-dlp runs ffmpeg with "-loglevel quiet", which hides its "time=" lines; -progress writes them anyway.
+      "--downloader-args", "ffmpeg:-progress pipe:2 -nostats",
       "-o", `${base}.%(ext)s`, "--print", "after_move:filepath",
       url,
     ],
     undefined,
     (line) => {
-      // yt-dlp hands the stretch to ffmpeg, which reports "time=00:00:12.34".
+      // yt-dlp hands the stretch to ffmpeg, which reports "out_time=00:00:12.340000".
       const m = line.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
       if (m) onProgress(Math.min((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) / lengthS, 1));
     },
   ).catch((e: Error) => {
+    if (looksLikeDiskFull(e)) throw e; // the job turns it into the disk-full message
     const msg = e.message.replace(/^ERROR:\s*/, "").replace(/;?\s*please report this issue[\s\S]*$/i, "");
     if (/\b(video is private|video unavailable|has been removed|account .* terminated)\b/i.test(msg)) throw new Error("YouTube says this video is unavailable or private.");
     if (/\b(sign in to confirm your age|age-restricted|inappropriate for some users)\b/i.test(msg)) throw new Error("This video is age-restricted, so it can't be downloaded without signing in.");
