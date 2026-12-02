@@ -12,6 +12,7 @@ import { isActive, NAV, type NavItem } from "@/components/shell/nav";
 import { ShortcutsDialog } from "@/components/shell/shortcuts";
 import { setupProgress, useAppStatus, type AppStatus } from "@/components/shell/status";
 import { StatusEffects } from "@/components/shell/status-effects";
+import { UpdateNotice, VersionButton, VersionEffects } from "@/components/shell/version";
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <MobileBar />
       <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8">{children}</main>
       <Toaster />
+      <VersionEffects />
       <CommandPalette />
       <ShortcutsDialog />
       <Suspense>
@@ -169,7 +171,8 @@ function Sidebar() {
         <Nav foldable />
       </nav>
       <div className="flex flex-col gap-2">
-        {/* Hidden when the menu is folded to icons: there's no room for the lines. */}
+        {/* Hidden when the menu is folded to icons: there's no room for the lines (the version's dot still shows). */}
+        <UpdateNotice className="hidden sidebar-open:flex" />
         <ActivityTrace className="-mx-2 hidden border-t pt-3 sidebar-open:flex" />
         <div className="flex flex-col items-center gap-1 sidebar-open:flex-row sidebar-open:justify-between">
           <button
@@ -181,6 +184,7 @@ function Sidebar() {
           >
             <Keyboard className="size-[18px]" aria-hidden />
           </button>
+          <VersionButton className="sidebar-open:mr-auto" />
           {/* Folding only applies on wide windows; medium windows always show icons. */}
           <button
             type="button"
@@ -253,9 +257,11 @@ function MobileBar() {
           <nav aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto">
             <Nav foldable={false} onNavigate={hide} />
           </nav>
+          <UpdateNotice />
           <div onClick={hide}>
             <ActivityTrace className="-mx-2 border-t pt-3" />
           </div>
+          <VersionButton className="self-start" />
         </div>
       </dialog>
     </>

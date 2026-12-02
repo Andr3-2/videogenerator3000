@@ -90,10 +90,25 @@ This needs Docker Compose 2.24 or newer (`docker compose version`). It uses at m
 | `SEPARATOR_MODEL` | (library default) | Any audio-separator model file name, for example `model_bs_roformer_ep_317_sdr_12.9755.ckpt`. |
 | `POSTGRES_PASSWORD` | `vg` | If you change it, change `DATABASE_URL` to match. |
 
+## Updates and versions
+
+The version is in the bottom-left corner; click it for what changed. The app checks GitHub (at most every 6 hours) and says when there's a newer version, with its changes and the command to update. It can't update itself, since it runs in Docker:
+
+```
+git pull && docker compose up -d --build                                                    # NVIDIA GPU
+git pull && docker compose -f docker-compose.yml -f docker-compose.cpu.yml up -d --build    # CPU
+```
+
+On a Mac installed with the one command, run that command again. Your `.env`, songs, clips and videos stay.
+
+While the repository is private, the check needs `GITHUB_TOKEN` in `.env`: a fine-grained token with read-only access to this repository's contents. Settings: `UPDATE_REPO`, `UPDATE_BRANCH`, `UPDATE_CHECK=off` (see `.env.example`).
+
+**Releasing a version:** add a section at the top of `CHANGELOG.md` (`## 0.4.0 — 2027-01-15`, then `- ` lines written for the person using the app), set the same version with `npm version 0.4.0 --no-git-tag-version` (updates package.json and package-lock.json), commit and push. `npm test` fails if the two don't match.
+
 ## Tests
 
 ```
-npm test                          # app: scheduling, post retries, handing posts to Buffer, video hosting (against a stand-in), timing edits, bulk dates
+npm test                          # app: scheduling, video hosting (S3 signing, upload/test/delete against a stand-in)
 python -m pytest analyzer/tests   # analyzer: lyric timing with a stand-in aligner, replay of recorded analyses
 ```
 

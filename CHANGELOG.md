@@ -1,0 +1,36 @@
+# Changelog
+
+What changed in each version, newest first. The app shows this in "What's new" (click the version, bottom-left)
+and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
+then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
+
+## 0.3.0 — 2026-12-02
+
+### New
+- The version is shown in the bottom-left corner. Click it to see what changed in each version.
+- When a newer version is on GitHub, the app says so, with what's new and the command to update. Dismiss it to hide it until the next version.
+
+## 0.2.0 — 2026-12-02
+
+### New
+- Videos reach Buffer through your own storage (Cloudflare R2 or any S3-compatible storage, set in .env): uploaded just before each post and deleted once it's live. Your PC is no longer reachable from the internet, and the Cloudflare tunnel is gone.
+- Posts: tick several posts and change their dates in one go (move them all, spread them out again, or change the time of day), with a preview. Remove or retry several at once.
+- Timing editor for lyrics: drag words and whole lines, tap along to the song, re-align a stretch, place lines at the playhead (L), and jump with Shift/Ctrl + arrows. Words the analyzer guessed are highlighted.
+- Dashboard: links to YouTube Analytics and TikTok Analytics.
+- Install on a Mac with one command (see the README).
+
+### Better
+- The analyzer times parts Whisper didn't hear straight from your lyrics, skips fewer sung parts, and never starts a word before the previous one ends. Each analysis saves a debug file you can read with replay.py.
+- A post waits instead of failing when its video link isn't reachable yet.
+- Tests for scheduling, video hosting and lyric timing (npm test, pytest).
+
+### Fixed
+- Moving posts by whole days across a clock change no longer shifts them by an hour.
+- The timing editor's playhead follows a song that was already playing; zoomed out, dragging a line moves it instead of stretching it; picking a line in the list lets the arrow keys move it straight away.
+
+## 0.1.0
+
+### New
+- Songs with lyrics analysed into word timings, beats and vocals; captioned vertical videos rendered with Remotion; single videos and batches.
+- Clip library: imports, stock (Pexels, Pixabay, YouTube), moods, cutting, trimming and framing.
+- Caption styles, posting to Instagram, TikTok and YouTube through Buffer with a calendar, a dashboard with Buffer's numbers, and separate bands with their own songs, posts and Buffer account.
