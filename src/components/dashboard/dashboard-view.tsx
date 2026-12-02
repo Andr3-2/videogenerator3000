@@ -55,6 +55,13 @@ type Data = {
 /** "—" when there's no number (not posted there, or not reported yet); 12.8k above 10,000. */
 const fmt = (n: number | null | undefined) => (n == null ? "—" : n >= 10_000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString("en-US"));
 
+// The platform's own analytics, for what Buffer doesn't pass on (watch time, traffic sources, audience).
+// They open for whichever account is signed in in the browser. "UC" makes YouTube Studio pick the signed-in channel.
+const ANALYTICS: Partial<Record<PlatformId, { label: string; href: string }>> = {
+  youtube: { label: "YouTube Analytics", href: "https://studio.youtube.com/channel/UC/analytics/tab-overview/period-default" },
+  tiktok: { label: "TikTok Analytics", href: "https://www.tiktok.com/tiktokstudio/analytics" },
+};
+
 // What each platform reports through Buffer (see .claude/docs/05-buffer-metrics.md).
 const CARDS: { id: PlatformId; name: string; audience: string; metrics: [MetricKey, string][] }[] = [
   {
@@ -271,6 +278,17 @@ export function DashboardView() {
                     ))}
                   </dl>
                   <WeekBars weeks={p.weeks} color={PLATFORM_COLOR[c.id]} label={c.audience} />
+                  {ANALYTICS[c.id] && (
+                    <a
+                      href={ANALYTICS[c.id]!.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-auto inline-flex items-center gap-1 self-start text-sm underline underline-offset-2 hover:text-foreground"
+                      title="Opens for the account signed in in this browser"
+                    >
+                      Open {ANALYTICS[c.id]!.label} <ExternalLink className="size-3.5" aria-hidden />
+                    </a>
+                  )}
                 </section>
               );
             })}

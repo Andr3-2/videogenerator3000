@@ -7,8 +7,6 @@ export type SettingKey =
   | "stock.pexelsKey"
   | "stock.pixabayKey"
   | "stock.youtubeKey"
-  // Secret for signing the public video links Buffer downloads from.
-  | "media.secret"
   // From before bands: moved to the first band on start (src/lib/bands.ts), then removed.
   | BandSettingKey
   | "setup.done"

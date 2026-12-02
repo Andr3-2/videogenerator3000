@@ -4,7 +4,10 @@ import IORedis from "ioredis";
 // Queue names are shared with the workers: keep them in step with worker/index.ts and analyzer/main.py.
 export const QUEUES = { analysis: "analysis", render: "render", clips: "clips" } as const;
 
-export type AnalysisJob = { songId: string; kind: "transcribe" | "analyze" };
+export type AnalysisJob =
+  | { songId: string; kind: "transcribe" | "analyze" }
+  // The timing editor's "Re-align this line": one line, within the stretch the user chose.
+  | { songId: string; kind: "realign"; lineIndex: number; startMs: number; endMs: number };
 export type RenderJob = { videoId: string };
 export type ClipJob = { clipId: string };
 

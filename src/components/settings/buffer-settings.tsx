@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ExternalLink, Globe, KeyRound, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, ExternalLink, KeyRound, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Toggle } from "@/components/captions/controls";
 import { Button } from "@/components/ui/button";
@@ -17,34 +17,22 @@ type State = {
   channels: Channel[];
   defaults: PostingDefaults;
 };
-type Link = { ok: true; url: string } | { ok: false; url: string | null; reason: string };
 
-/** Settings → Buffer: the key, the channel for each platform, default platforms and rhythm, and the public video link. */
+/** Settings → Buffer: the key, the channel for each platform, default platforms and rhythm. (Where Buffer downloads videos from: Video hosting.) */
 export function BufferSettings() {
   const [state, setState] = useState<State | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<"save" | "refresh" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [link, setLink] = useState<Link | null>(null);
-  const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/settings/buffer");
     if (res.ok) setState(await res.json());
   }, []);
-  const checkLink = useCallback(async () => {
-    setChecking(true);
-    const res = await fetch("/api/settings/public-link");
-    setChecking(false);
-    if (res.ok) setLink(await res.json());
-  }, []);
   useEffect(() => {
-    const t = setTimeout(() => {
-      load();
-      checkLink();
-    }, 0);
+    const t = setTimeout(load, 0);
     return () => clearTimeout(t);
-  }, [load, checkLink]);
+  }, [load]);
 
   async function saveKey(key: string, mode: "save" | "refresh" = "save") {
     setBusy(mode);
@@ -201,37 +189,6 @@ export function BufferSettings() {
             })}
           </div>
         )}
-
-        {/* Public link */}
-        <div className="flex flex-col gap-2 rounded-lg border p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <Globe className="size-4 text-muted-foreground" aria-hidden /> Public video link
-            </span>
-            <Button variant="outline" size="sm" onClick={checkLink} disabled={checking}>
-              {checking ? <Spinner aria-hidden /> : <RefreshCw aria-hidden />} Check
-            </Button>
-          </div>
-          {link === null ? (
-            <p className="text-sm text-muted-foreground">Checking…</p>
-          ) : link.ok ? (
-            <p className="flex items-start gap-1.5 text-sm text-emerald-800">
-              <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>
-                Buffer can download your videos through <span className="font-mono text-xs">{link.url}</span>. Only signed links to finished videos work there.
-              </span>
-            </p>
-          ) : (
-            <p className="flex items-start gap-1.5 text-sm text-amber-900">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>{link.reason}</span>
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Buffer takes each video from a public link while it posts. The <code>cloudflared</code> service gives this PC one (free, no account); its address
-            changes when it restarts, which is fine because each post is sent at its time.
-          </p>
-        </div>
       </CardContent>
     </Card>
   );

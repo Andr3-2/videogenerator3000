@@ -8,7 +8,7 @@ Self-hosted app that turns the artist's songs into captioned vertical music vide
 - Next.js 16 differs from older versions: read `node_modules/next/dist/docs` before using an unfamiliar API (see `AGENTS.md`).
 - Keep `.claude/docs/04-data-model.md` in step with `src/db/schema.ts`, and update the docs when a decision changes.
 - Bands (`.claude/docs/06-bands.md`): songs, builds, posts, Buffer settings and numbers belong to a band; the library, moods and caption styles are shared. Lists use `currentBand()` (`src/lib/current-band.ts`); work on one song, video or post uses that item's own band. New per-band settings go under `bandKey()`.
-- Checks before handing work over: `npx tsc --noEmit`, `npx eslint src`, `npx next build`.
+- Checks before handing work over: `npx tsc --noEmit`, `npx eslint src`, `npx next build`, `npm test`, and `python -m pytest analyzer/tests` when the analyzer changed. New logic gets a test next to it (`*.test.ts`, or `analyzer/tests`).
 - Never commit `.env` or API keys; they stay on the user's PC.
 
 ## UI conventions (follow these on every screen)

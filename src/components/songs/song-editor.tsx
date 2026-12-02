@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, AudioLines, Clapperboard, ListChecks, Pencil, Wand2 } from "lucide-react";
 import { EditableTitle } from "@/components/editable-title";
+import { Segmented } from "@/components/captions/controls";
 import { LyricsCheck } from "@/components/songs/lyrics-check";
+import { TimingEditor } from "@/components/songs/timing-editor";
 import { SongActions } from "@/components/songs/song-actions";
 import { SongVideos } from "@/components/songs/song-videos";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,7 +19,7 @@ import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { AnalysisProgress, StatusBadge, type AnalysisStatus } from "./status-badge";
 
-type Word = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean };
+type Word = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean; guessed: boolean };
 type Song = {
   id: string;
   title: string;
@@ -30,6 +32,7 @@ type Song = {
   analysisProgress: number;
   analysisStage: string | null;
   archivedAt: string | null;
+  realign: { lineIndex: number; status: "queued" | "running" | "done" | "failed"; error?: string } | null;
   words: Word[];
   beats: { bpm: number | null; beatCount: number; downbeatCount: number } | null;
 };
@@ -52,6 +55,7 @@ export function SongEditor({ id }: { id: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false); // a ready song shows the timing check unless this is on
+  const [view, setView] = useState<"follow" | "timing">("follow");
   const audioRef = useRef<HTMLAudioElement>(null);
   const lastStatus = useRef<AnalysisStatus | null>(null);
   usePauseWhenHidden(audioRef);
@@ -72,9 +76,10 @@ export function SongEditor({ id }: { id: string }) {
     return () => clearTimeout(t);
   }, [load]);
 
-  // Poll while the analyzer works on this song.
+  // Poll while the analyzer works on this song (a whole analysis, or re-aligning one line).
   useEffect(() => {
-    if (!song || !BUSY.includes(song.analysisStatus)) return;
+    const realigning = song?.realign && (song.realign.status === "queued" || song.realign.status === "running");
+    if (!song || (!BUSY.includes(song.analysisStatus) && !realigning)) return;
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
   }, [song, load]);
@@ -208,7 +213,38 @@ export function SongEditor({ id }: { id: string }) {
       )}
       {message && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{message}</p>}
 
-      {song.analysisStatus === "ready" && !editing ? (
+      {song.analysisStatus === "ready" && !editing && song.words.length > 0 && (
+        <div className="w-80">
+          <Segmented
+            label="View"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "follow", label: "Follow along" },
+              {
+                value: "timing",
+                label: (() => {
+                  const n = song.words.filter((w) => w.guessed).length;
+                  return n ? `Timing (${n} to check)` : "Timing";
+                })(),
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {song.analysisStatus === "ready" && !editing && view === "timing" ? (
+        <TimingEditor
+          // A fresh editor whenever the saved timing changes (after Save or a re-align).
+          key={song.words.map((w) => `${w.startMs}-${w.endMs}-${w.guessed ? 1 : 0}`).join(",")}
+          songId={id}
+          words={song.words}
+          lengthMs={song.durationMs ?? Math.max(...song.words.map((w) => w.endMs), 1000) + 2000}
+          audio={audioRef}
+          realign={song.realign}
+          onChanged={load}
+        />
+      ) : song.analysisStatus === "ready" && !editing ? (
         <LyricsCheck
           words={song.words}
           audio={audioRef}

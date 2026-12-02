@@ -14,13 +14,13 @@ def connect():
 def get_song(song_id: str) -> dict | None:
     with connect() as conn, conn.cursor() as cur:
         cur.execute(
-            "select id, title, audio_path, language, lyrics_text, lyrics_source from songs where id = %s",
+            "select id, title, audio_path, language, lyrics_text, lyrics_source, vocals_path from songs where id = %s",
             (song_id,),
         )
         row = cur.fetchone()
         if not row:
             return None
-        keys = ["id", "title", "audio_path", "language", "lyrics_text", "lyrics_source"]
+        keys = ["id", "title", "audio_path", "language", "lyrics_text", "lyrics_source", "vocals_path"]
         return dict(zip(keys, row))
 
 
@@ -59,10 +59,10 @@ def save_analysis(song_id: str, words: list[dict], beats_ms: list[int], downbeat
             conn.execute("delete from song_words where song_id = %s", (song_id,))
             with conn.cursor() as cur:
                 cur.executemany(
-                    """insert into song_words (song_id, line_index, word_index, text, start_ms, end_ms, is_emphasis)
-                       values (%s, %s, %s, %s, %s, %s, %s)""",
+                    """insert into song_words (song_id, line_index, word_index, text, start_ms, end_ms, is_emphasis, guessed)
+                       values (%s, %s, %s, %s, %s, %s, %s, %s)""",
                     [
-                        (song_id, w["line_index"], w["word_index"], w["text"], w["start_ms"], w["end_ms"], w["is_emphasis"])
+                        (song_id, w["line_index"], w["word_index"], w["text"], w["start_ms"], w["end_ms"], w["is_emphasis"], w.get("guessed", False))
                         for w in words
                     ],
                 )
@@ -76,4 +76,29 @@ def save_analysis(song_id: str, words: list[dict], beats_ms: list[int], downbeat
                 """update songs set analysis_status = 'ready', analysis_error = null, duration_ms = %s,
                    vocals_path = %s, analysis_progress = 1, analysis_stage = null, updated_at = now() where id = %s""",
                 (duration_ms, vocals_path, song_id),
+            )
+
+
+def set_realign(song_id: str, line_index: int, status: str, error: str | None = None):
+    """The state of a line re-align, which the timing editor shows."""
+    state = {"lineIndex": line_index, "status": status}
+    if error:
+        state["error"] = error
+    with connect() as conn:
+        conn.execute("update songs set realign = %s where id = %s", (json.dumps(state), song_id))
+
+
+def save_realign(song_id: str, line_index: int, words: list[dict]):
+    """New times for one line's words (they count as checked), then mark the re-align done."""
+    with psycopg.connect(DATABASE_URL) as conn:
+        with conn.transaction():
+            for w in words:
+                conn.execute(
+                    """update song_words set start_ms = %s, end_ms = %s, guessed = false
+                       where song_id = %s and line_index = %s and word_index = %s""",
+                    (w["start_ms"], w["end_ms"], song_id, line_index, w["word_index"]),
+                )
+            conn.execute(
+                "update songs set realign = %s where id = %s",
+                (json.dumps({"lineIndex": line_index, "status": "done"}), song_id),
             )

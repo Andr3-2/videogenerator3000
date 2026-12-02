@@ -57,7 +57,20 @@ export function PostChips({ posts }: { posts: PostRow[] }) {
 }
 
 /** One post with what can be done to it: move or remove it before it goes out, retry a failed one, open a posted one. */
-export function PostItem({ post, showVideo, onChanged }: { post: PostRow; showVideo?: boolean; onChanged: () => void }) {
+export function PostItem({
+  post,
+  showVideo,
+  onChanged,
+  selected,
+  onSelect,
+}: {
+  post: PostRow;
+  showVideo?: boolean;
+  onChanged: () => void;
+  /** With onSelect: a tick box to pick the post for changes to many at once (Posts page). */
+  selected?: boolean;
+  onSelect?: (on: boolean, shift: boolean) => void;
+}) {
   const [moving, setMoving] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,8 +114,26 @@ export function PostItem({ post, showVideo, onChanged }: { post: PostRow; showVi
   };
 
   return (
-    <div className={cn("flex flex-col gap-1.5 rounded-lg border p-2.5 text-sm", post.status === "sent" && "bg-secondary/40")}>
+    <div
+      className={cn(
+        "flex flex-col gap-1.5 rounded-lg border p-2.5 text-sm",
+        post.status === "sent" && "bg-secondary/40",
+        selected && "border-primary bg-secondary/50",
+      )}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {onSelect && (
+          <input
+            type="checkbox"
+            aria-label={`Select ${PLATFORM_NAME[post.platform]} post, ${shortWhen(post.scheduledAt)}`}
+            title={editable ? "Select (Shift-click to select a range)" : "Already going to Buffer"}
+            disabled={!editable}
+            checked={!!selected}
+            onChange={() => {}}
+            onClick={(e) => onSelect(!selected, e.shiftKey)}
+            className="size-4 accent-primary disabled:opacity-40"
+          />
+        )}
         <span className="inline-flex items-center gap-1.5 font-medium">
           <span className="size-2.5 rounded-full" style={{ background: PLATFORM_COLOR[post.platform] }} aria-hidden /> {PLATFORM_NAME[post.platform]}
         </span>

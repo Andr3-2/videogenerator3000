@@ -7,8 +7,7 @@ import { processClip, scanWatchedFolder, updateYtDlp } from "./clips";
 import { ensureBands } from "../src/lib/bands";
 import { syncAllBands } from "../src/lib/metrics";
 import { convertImportsToSources } from "../src/lib/clip-sources";
-import { startMediaServer } from "./media-server";
-import { postingRound, recoverPosts } from "./posting";
+import { postingRound, recoverPosts, sweepHosted } from "./posting";
 import { RenderCancelled, renderVideo } from "./render";
 
 const connection = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null });
@@ -82,8 +81,8 @@ const watchTimer = setInterval(() => scanWatchedFolder().catch((err) => console.
 scanWatchedFolder().catch((err) => console.error(`[watch] ${err.message}`));
 updateYtDlp();
 
-// Posting: the public video server (reached through the tunnel) and the scheduler, every 30 seconds.
-const media = startMediaServer();
+// Posting: the scheduler, every 30 seconds. Videos reach Buffer through video hosting (.env, MEDIA_S3_*), so nothing
+// on this PC is reachable from the internet.
 let posting = false;
 const postingTimer = setInterval(
   async () => {
@@ -99,6 +98,9 @@ const postingTimer = setInterval(
   },
   Number(process.env.POSTING_ROUND_MS) || 30_000,
 );
+// Leftover uploads in video hosting (a delete that failed, the worker stopped mid-post): cleared every hour.
+const sweepTimer = setInterval(() => sweepHosted().catch((err) => console.error(`[posting] sweep: ${err.message}`)), 3600_000);
+
 // Upgrading from before bands: the first band takes the existing songs, posts and Buffer settings (src/lib/bands.ts).
 // If the web app hasn't added the new columns yet, the posting round tries again on its next turn.
 ensureBands()
@@ -128,8 +130,8 @@ async function shutdown() {
   clearInterval(watchTimer);
   clearInterval(postingTimer);
   clearInterval(metricsTimer);
+  clearInterval(sweepTimer);
   clearTimeout(firstSync);
-  media.close();
   await Promise.all([render.close(), clips.close()]);
   await connection.quit();
   process.exit(0);

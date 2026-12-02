@@ -1,4 +1,4 @@
-"""GPU analyzer: listens on the "analysis" queue for transcribe / analyze jobs."""
+"""GPU analyzer: listens on the "analysis" queue for transcribe / analyze / realign jobs."""
 import asyncio
 import os
 import signal
@@ -13,10 +13,21 @@ from progress import Progress
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 
 
-def _run(kind: str, song_id: str):
+def _run(kind: str, song_id: str, data: dict):
     song = db.get_song(song_id)
     if not song:
         print(f"Song {song_id} no longer exists; skipping.")
+        return
+    if kind == "realign":
+        # One line, a few seconds of audio: no progress bar, and the song stays ready.
+        line = int(data["lineIndex"])
+        db.set_realign(song_id, line, "running")
+        try:
+            words = pipeline.run_realign(song, line, int(data["startMs"]), int(data["endMs"]))
+        except Exception as err:
+            db.set_realign(song_id, line, "failed", (str(err).strip().splitlines() or ["Re-align failed."])[0][:300])
+            return
+        db.save_realign(song_id, line, words)
         return
     with Progress(song_id) as progress:
         if kind == "transcribe":
@@ -37,7 +48,7 @@ async def process(job, token):
     print(f"[{kind}] {song_id} started")
     try:
         # Heavy GPU work runs in a thread so the event loop keeps renewing the job lock.
-        await asyncio.to_thread(_run, kind, song_id)
+        await asyncio.to_thread(_run, kind, song_id, job.data)
         print(f"[{kind}] {song_id} done")
     except Exception as err:
         traceback.print_exc()

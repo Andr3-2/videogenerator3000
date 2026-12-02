@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { BandSettings } from "./band-settings";
 import { BufferSettings } from "./buffer-settings";
+import { HostingSettings } from "./hosting-settings";
 import { Preferences } from "./preferences";
 import { toast } from "@/components/ui/toast";
 
@@ -29,6 +30,7 @@ export function SettingsView() {
       </div>
       <BandSettings />
       <BufferSettings />
+      <HostingSettings />
       <Preferences />
       <StockKeys />
       <WatchedFolder />

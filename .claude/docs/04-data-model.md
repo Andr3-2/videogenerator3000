@@ -7,8 +7,8 @@ Sixteen Postgres tables hold everything the app knows. The same model is written
 | Table        | Holds                                  | Key fields |
 |--------------|----------------------------------------|------------|
 | `bands`      | A band (workspace), see [06 Bands](06-bands.md) | name, colour, logo file, default post text, setup done, archived (date) |
-| `songs`      | One uploaded song                      | band, title, audio file, duration, language (default `en`), lyrics text (line breaks = caption lines), lyrics source (pasted / transcribed), analysis status, progress (0–1) and current step while it runs, vocals file, last build choices, archived (date) |
-| `song_words` | One sung word with its timing          | song, line and word number, text, start and end (ms), emphasis yes/no |
+| `songs`      | One uploaded song                      | band, title, audio file, duration, language (default `en`), lyrics text (line breaks = caption lines), lyrics source (pasted / transcribed), analysis status, progress (0–1) and current step while it runs, vocals file, last build choices, archived (date), the last "re-align this line" (line, queued / running / done / failed, error) |
+| `song_words` | One sung word with its timing          | song, line and word number, text, start and end (ms), emphasis yes/no, guessed yes/no (the analyzer couldn't hear it and spread it over a gap; cleared once fixed or checked) |
 | `song_beats` | The beat grid of a song                | song, tempo (BPM), beat times, downbeat times |
 | `song_parts` | A saved part of a song, e.g. "Chorus 1" | song, name, start and end (ms) |
 
@@ -31,9 +31,9 @@ Analysis status runs: `uploaded` → `transcribing` (only without pasted lyrics)
 |--------------------|------------------------------|------------|
 | `builds`           | One press of "Build"         | band (kept when the song is deleted), song (empty once the song is deleted and its videos kept), song title kept for that case, part (and its start/end at the time), mode (batch / single), single mode (auto / step), batch size, moods, caption styles, pacing, status |
 | `videos`           | One rendered video           | build, number in the batch, video spec (everything Remotion needs: clips with in/out points, style, its part of the song when a batch uses several parts), render status and progress, error, MP4 file, overlay warnings, favourite yes/no, created |
-| `posts`            | One video on one platform    | band (whose Buffer account sends it), video, platform, post text, YouTube title, scheduled time, status (scheduled / sending / sent / failed), Buffer post id, public link (if Buffer gives one), error |
+| `posts`            | One video on one platform    | band (whose Buffer account sends it), video, platform, post text, YouTube title, scheduled time, status (scheduled / sending / sent / failed), Buffer post id, the copy uploaded to video hosting (`hosted_key`, cleared once deleted), public link (if Buffer gives one), error |
 | `metric_snapshots` | A post's numbers on one day  | post, local date (one row per post per day; a later sync that day replaces it), numbers as JSON: reach, impressions, views, likes, comments, shares, saves, follows (left out where the platform doesn't report it) |
-| `settings`         | App settings                 | Shared: Pexels, Pixabay and YouTube keys, the secret that signs public video links. Per band, under `<key>@<band id>`: Buffer key and channels, the last metrics sync (`metrics.lastSync`: when, how many posts had numbers, metric types seen per platform, error), and per platform: channel, on by default, posting rhythm (days between posts and time) and last caption |
+| `settings`         | App settings                 | Shared: Pexels, Pixabay and YouTube keys, the secret that signs public video links. (Video hosting is set in `.env`, not here.) Per band, under `<key>@<band id>`: Buffer key and channels, the last metrics sync (`metrics.lastSync`: when, how many posts had numbers, metric types seen per platform, error), and per platform: channel, on by default, posting rhythm (days between posts and time) and last caption |
 
 ## How they link
 

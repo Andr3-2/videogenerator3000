@@ -62,6 +62,8 @@ export const songs = pgTable("songs", {
   // Empty only on data from before bands; filled on start (src/lib/bands.ts).
   bandId: uuid("band_id").references(() => bands.id),
   title: text("title").notNull(),
+  // A "re-align this line" job from the timing editor: which line, and how it went.
+  realign: jsonb("realign").$type<{ lineIndex: number; status: "queued" | "running" | "done" | "failed"; error?: string }>(),
   audioPath: text("audio_path").notNull(),
   durationMs: integer("duration_ms"),
   language: text("language").notNull().default("en"),
@@ -94,6 +96,9 @@ export const songWords = pgTable(
     startMs: integer("start_ms").notNull(),
     endMs: integer("end_ms").notNull(),
     isEmphasis: boolean("is_emphasis").notNull().default(false),
+    // The analyzer couldn't hear this word, so it spread it evenly over a gap: worth checking in the timing editor.
+    // Cleared when the word is edited or its line is marked as checked.
+    guessed: boolean("guessed").notNull().default(false),
   },
   (t) => [uniqueIndex("song_words_position").on(t.songId, t.lineIndex, t.wordIndex)],
 );
@@ -289,6 +294,8 @@ export const posts = pgTable(
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
     status: postStatus("status").notNull().default("scheduled"),
     bufferPostId: text("buffer_post_id"),
+    // The copy uploaded to video hosting for Buffer to download; deleted once the post is live or failed.
+    hostedKey: text("hosted_key"),
     publicUrl: text("public_url"),
     error: text("error"),
     sentAt: timestamp("sent_at", { withTimezone: true }),

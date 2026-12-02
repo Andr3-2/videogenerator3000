@@ -3,7 +3,11 @@ import type { PlatformId } from "@/lib/platforms";
 
 export const POST_PLATFORMS: PlatformId[] = ["instagram", "youtube", "tiktok"];
 /** CSS colours (variables in globals.css, so TikTok's near-black turns grey in dark mode). */
-export const PLATFORM_COLOR: Record<PlatformId, string> = { instagram: "var(--platform-instagram)", youtube: "var(--platform-youtube)", tiktok: "var(--platform-tiktok)" };
+export const PLATFORM_COLOR: Record<PlatformId, string> = {
+  instagram: "var(--platform-instagram)",
+  youtube: "var(--platform-youtube)",
+  tiktok: "var(--platform-tiktok)",
+};
 export const PLATFORM_NAME: Record<PlatformId, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
 export const EVERY_DAYS = [1, 2, 3, 4, 7] as const;
 export type EveryDays = (typeof EVERY_DAYS)[number];
@@ -56,4 +60,43 @@ export function scheduleTimes(count: number, startDate: string, time: string, ev
 /** "YYYY-MM-DD" for a local date. */
 export function localDate(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** How a set of posts gets new times in one go (Posts page → Change dates). Times are local to the browser. */
+export type DateChange =
+  | { kind: "shift"; days: number; hours: number; minutes: number }
+  | { kind: "respace"; startDate: string; time: string; everyDays: number }
+  | { kind: "time"; time: string };
+
+/**
+ * New times for `posts` under `change`, keyed by post id.
+ * - shift: every post moves by the same amount.
+ * - respace: each platform's posts, in their current order, go out from `startDate` at `time`, every `everyDays` days.
+ * - time: each post keeps its day and gets the new time of day.
+ */
+export function changeTimes(posts: { id: string; platform: PlatformId; scheduledAt: string }[], change: DateChange, now = new Date()): Map<string, Date> {
+  const out = new Map<string, Date>();
+  if (change.kind === "shift") {
+    // Days are calendar days (19:00 stays 19:00 across a clock change); hours and minutes are real time.
+    const ms = (change.hours * 60 + change.minutes) * 60_000;
+    for (const p of posts) {
+      const t = new Date(p.scheduledAt);
+      t.setDate(t.getDate() + change.days);
+      out.set(p.id, new Date(t.getTime() + ms));
+    }
+  } else if (change.kind === "time") {
+    const [hh, mm] = change.time.split(":").map(Number);
+    for (const p of posts) {
+      const t = new Date(p.scheduledAt);
+      t.setHours(hh, mm, 0, 0);
+      out.set(p.id, t);
+    }
+  } else {
+    for (const platform of POST_PLATFORMS) {
+      const mine = posts.filter((p) => p.platform === platform).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id));
+      const times = scheduleTimes(mine.length, change.startDate, change.time, change.everyDays, now);
+      mine.forEach((p, i) => out.set(p.id, times[i]));
+    }
+  }
+  return out;
 }

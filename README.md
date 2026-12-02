@@ -18,7 +18,7 @@ Turns your songs into captioned vertical videos (1080×1920) and posts them thro
 
 **YouTube:** for a key, open Google Cloud, create a project, turn on "YouTube Data API v3" and create an API key (about 100 searches a day for free). Pasting a link works without a key. Only the part you choose (up to 60 s) is downloaded, with yt-dlp. Most YouTube videos are copyrighted: the Library marks each one **CC BY** (free to reuse with credit) or **Copyrighted**, and copyrighted footage in your posts can get them claimed, muted or taken down.
 
-**Posting setup:** connect Instagram, YouTube and TikTok in Buffer, create a personal API key (Buffer → Settings → API → Personal Access → New Key) and paste it in **Settings → Buffer**. Buffer can't take uploads: it downloads each video from a public link when it posts. The `cloudflared` service (a free Cloudflare quick tunnel, no account) gives your PC that link, and only signed links to finished MP4s work through it. The app hands each post to Buffer at its time, so **keep the PC and Docker running at post times**; a post that couldn't go out within 12 hours is marked missed, to reschedule from the calendar.
+**Posting setup:** connect Instagram, YouTube and TikTok in Buffer, create a personal API key (Buffer → Settings → API → Personal Access → New Key) and paste it in **Settings → Buffer**. Buffer can't take uploads: it downloads each video from a public link when it posts. Set up video hosting in `.env` (the `MEDIA_S3_*` variables, see `.env.example`) with a Cloudflare R2 bucket (free tier) or other S3-compatible storage, and check it with **Test** in **Settings → Video hosting**: just before each post the app uploads the video there, gives Buffer that link and deletes the copy once the post is live, so your PC is never reachable from the internet. The app hands each post to Buffer at its time, so **keep the PC and Docker running at post times**; a post that couldn't go out within 12 hours is marked missed, to reschedule from the calendar.
 
 Several bands can share the app: pick or add one under Search in the menu (each has its own songs, posts, Buffer account and numbers; the clip library and caption styles are shared). On the first run a setup guide walks you through connecting Buffer, adding clips and uploading a song. Press Ctrl+K to jump anywhere and ? for keyboard shortcuts; the theme (light, dark or system) is in Settings, and the bottom of the menu shows what the app is doing. The Dashboard shows each posted video's numbers from Buffer, synced every 6 hours (or with **Sync now**) and kept as daily snapshots. Caption fonts are bundled from Google Fonts / Fontsource (OFL; licences in `public/fonts/licences`), and you can upload your own.
 
@@ -27,8 +27,7 @@ Several bands can share the app: pick or add one under Search in the menu (each 
 | Service | What it does |
 |---|---|
 | `web` | The app at http://localhost:3000 (Next.js). On start it updates the database tables and adds the default moods and fonts. |
-| `worker` | Background jobs: renders videos, converts clips, watches the clip folder, and sends due posts to Buffer. Serves signed MP4 links on port 3200 (inside Docker only). |
-| `cloudflared` | A Cloudflare quick tunnel that gives the worker's video links a public https address for Buffer. The address changes when it restarts. |
+| `worker` | Background jobs: renders videos, converts clips, watches the clip folder, and sends due posts to Buffer. Uploads each video to video hosting just before its post and deletes it once live. |
 | `analyzer` | The GPU worker: vocal separation (audio-separator), lyric timing (WhisperX), beats (Beat This!). |
 | `postgres`, `redis` | Database and job queue. |
 
@@ -60,6 +59,17 @@ The first build takes a while (the analyzer image is large). Then open http://lo
 - Logs: `docker compose logs -f analyzer`
 - Stop: `docker compose down`. Your data stays in the volumes.
 
+## Install on a Mac (one command)
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Apple chip or Intel chip, to match the Mac) and open it once.
+2. In Terminal, run:
+
+   ```
+   curl -fsSL https://raw.githubusercontent.com/Andr3-2/videogenerator3000/main/scripts/install-mac.sh | bash
+   ```
+
+It needs no GitHub account or git: it downloads the code into `~/vg3000`, creates `.env` from `.env.example`, starts everything with the CPU setup below (a Mac has no NVIDIA GPU) and opens the app at http://localhost:3000. The first run takes a while. Run the same command again to update: it replaces the code and keeps `.env`, the `watch` folder and all data. It sets `ANALYZER_CPUS` in `.env` to what Docker Desktop has (at most 8). Give Docker Desktop at least 8 GB of memory (Settings → Resources) for the analyzer.
+
 ## No NVIDIA GPU? (Linux, AMD laptops)
 
 The analyzer can run on the CPU. It uses light models (Whisper `base`, the `Kim_Vocal_2` vocal model) so a laptop finishes in a few minutes. Timing is rougher than on the GPU, but it's fine for testing the flow.
@@ -79,7 +89,24 @@ This needs Docker Compose 2.24 or newer (`docker compose version`). It uses at m
 | `ANALYZER_DEVICE` | `cuda` | Use `cpu` only for testing; it is very slow. |
 | `SEPARATOR_MODEL` | (library default) | Any audio-separator model file name, for example `model_bs_roformer_ep_317_sdr_12.9755.ckpt`. |
 | `POSTGRES_PASSWORD` | `vg` | If you change it, change `DATABASE_URL` to match. |
-| `PUBLIC_MEDIA_URL` | (the quick tunnel) | Your own public address for the worker's port 3200 (e.g. a named Cloudflare tunnel), instead of the quick tunnel. |
+
+## Tests
+
+```
+npm test                          # app: scheduling, video hosting (S3 signing, upload/test/delete against a stand-in)
+python -m pytest analyzer/tests   # analyzer: lyric timing with a stand-in aligner, replay of recorded analyses
+```
+
+`npm test` uses Node's built-in test runner with `tsx` (no extra packages); test files sit next to the code as `*.test.ts`, helpers in `src/test/`. The analyzer tests need only Python and `pip install pytest`, no GPU or models.
+
+**When the analyzer gets a song wrong:** every analysis saves a debug file (what Whisper heard, every alignment, which step placed each word; the last 5 per song) in the data volume. See it with:
+
+```
+docker compose exec analyzer ls /data/debug
+docker compose exec analyzer python replay.py /data/debug/<file>.json
+```
+
+The report lists each line, its time and how it was placed (heard by Whisper, re-aligned, timed from the lyrics, or GUESSED). To keep a song as a regression test, copy its file into `analyzer/tests/fixtures/` (`docker compose cp analyzer:/data/debug/<file>.json analyzer/tests/fixtures/`); pytest then replays it.
 
 ## Developing: the app in your terminal, the rest in Docker
 

@@ -25,11 +25,6 @@ services:
       - ./.data:/data
       - ${WATCH_DIR:-./watch}:/watch:ro
 
-  cloudflared:
-    # The terminal app reads the tunnel's address from here.
-    ports:
-      - "127.0.0.1:2000:2000"
-
   analyzer:
     depends_on: !override [postgres, redis]
     volumes: !override

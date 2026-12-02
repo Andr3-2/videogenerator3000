@@ -11,7 +11,8 @@ services:
       # the GPU setup uses large-v3 and the default (heavier, cleaner) vocal model.
       WHISPER_MODEL: base
       SEPARATOR_MODEL: Kim_Vocal_2.onnx
-      # Leave half the laptop free while it works. Raise both numbers to go faster.
-      ANALYZER_THREADS: 8
-    cpus: 8
+      # Leave half the laptop free while it works. Set ANALYZER_CPUS in .env to go faster, or lower it if Docker
+      # has fewer CPUs than that (Docker won't start the analyzer otherwise; the Mac installer sets it for you).
+      ANALYZER_THREADS: ${ANALYZER_CPUS:-8}
+    cpus: ${ANALYZER_CPUS:-8}
     deploy: !reset {}
