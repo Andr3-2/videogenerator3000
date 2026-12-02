@@ -2,25 +2,54 @@
 // make thumbnails, and import new files from the watched folder.
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { copyFile, mkdir, readdir, rename, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { CLIP_MAX_MS, ffmpegFilter, isVertical } from "../src/lib/clip-framing";
 import { cutIntoClips } from "../src/lib/clip-cut";
 import { looksLikeDiskFull } from "../src/lib/disk-space";
 import { enqueueClip } from "../src/lib/queue";
+import { WHOLE_MAX_S, downloadPercent, keepsWhole, savedPath } from "../src/lib/youtube-download";
 import { DATA_DIR, dirs } from "../src/lib/storage";
 
 const VIDEO_EXT = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"]);
 const rel = (abs: string) => path.relative(DATA_DIR, abs);
 const abs = (stored: string) => path.join(DATA_DIR, stored);
 
-function run(cmd: string, args: string[], onLine?: (line: string) => void, onErrLine?: (line: string) => void): Promise<string> {
+/** Thrown when a clip's download or conversion is paused or stopped from its page (or the clip deleted) while it runs. */
+export class ClipStopped extends Error {}
+
+function run(
+  cmd: string,
+  args: string[],
+  onLine?: (line: string) => void,
+  onErrLine?: (line: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args);
+    if (signal?.aborted) return reject(new ClipStopped());
+    // Its own process group on Linux, so stopping yt-dlp also stops the ffmpeg it started.
+    const group = process.platform !== "win32";
+    const child = spawn(cmd, args, { detached: group });
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      const kill = (sig: NodeJS.Signals) => {
+        try {
+          if (group && child.pid) process.kill(-child.pid, sig);
+          else child.kill(sig);
+        } catch {
+          // already gone
+        }
+      };
+      kill("SIGINT"); // yt-dlp stops cleanly and keeps its .part file, so a paused download can carry on
+      setTimeout(() => child.exitCode == null && kill("SIGKILL"), 5000).unref();
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+    child.on("close", () => signal?.removeEventListener("abort", stop));
     let out = "";
     let err = "";
     let buffer = "";
@@ -37,7 +66,11 @@ function run(cmd: string, args: string[], onLine?: (line: string) => void, onErr
       if (onErrLine) d.toString().split(/[\r\n]+/).forEach(onErrLine);
     });
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve(out) : reject(new Error(err.trim().split("\n").pop() || `${cmd} failed`))));
+    child.on("close", (code) => {
+      if (stopped) reject(new ClipStopped());
+      else if (code === 0) resolve(out);
+      else reject(new Error(err.trim().split("\n").pop() || `${cmd} failed`));
+    });
   });
 }
 
@@ -57,8 +90,10 @@ async function probe(file: string) {
   return { width, height, durationMs: Math.round(Number(data.format?.duration ?? 0) * 1000) };
 }
 
-async function download(url: string, to: string, onProgress: (p: number) => void) {
-  const res = await fetch(url, { headers: { "User-Agent": "VIDEO-GENERATOR-3000" } });
+async function download(url: string, to: string, onProgress: (p: number) => void, signal?: AbortSignal) {
+  const res = await fetch(url, { headers: { "User-Agent": "VIDEO-GENERATOR-3000" }, signal }).catch((e) => {
+    throw signal?.aborted ? new ClipStopped() : e;
+  });
   if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}).`);
   const total = Number(res.headers.get("content-length")) || 0;
   let done = 0;
@@ -67,7 +102,9 @@ async function download(url: string, to: string, onProgress: (p: number) => void
     done += chunk.length;
     if (total) onProgress(done / total);
   });
-  await pipeline(body, createWriteStream(to));
+  await pipeline(body, createWriteStream(to), { signal }).catch((e) => {
+    throw signal?.aborted ? new ClipStopped() : e;
+  });
 }
 
 const YTDLP = process.env.YTDLP_BIN ?? "yt-dlp";
@@ -82,15 +119,97 @@ export async function updateYtDlp() {
   }
 }
 
-/** Download only the chosen stretch of a YouTube video, video track only, at most 1080 on the short side. */
-async function downloadYouTube(url: string, startMs: number, endMs: number, base: string, exact: boolean, onProgress: (p: number) => void) {
+// Video track only, at most 1080 on the short side.
+const YT_COMMON = [
+  "--no-playlist", "--no-warnings",
+  "--js-runtimes", "node", // the image has Node; yt-dlp needs a JS runtime for YouTube
+  "-f", "bv*", "-S", "res:1080,vcodec:h264,ext:mp4",
+];
+
+function explainYtDlp(e: Error): never {
+  if (e instanceof ClipStopped || looksLikeDiskFull(e)) throw e; // the job handles these itself
+  const msg = e.message.replace(/^ERROR:\s*/, "").replace(/;?\s*please report this issue[\s\S]*$/i, "");
+  if (/\b(video is private|video unavailable|has been removed|account .* terminated)\b/i.test(msg)) throw new Error("YouTube says this video is unavailable or private.");
+  if (/\b(sign in to confirm your age|age-restricted|inappropriate for some users)\b/i.test(msg)) throw new Error("This video is age-restricted, so it can't be downloaded without signing in.");
+  if (/\bsign in to confirm you.re not a bot\b/i.test(msg)) throw new Error("YouTube is asking this PC to prove it isn't a bot. Wait a while and press Try again.");
+  if (/unable to (connect|download)|timed out|getaddrinfo|network/i.test(msg)) throw new Error("Couldn't reach YouTube. Check the internet connection and press Try again.");
+  throw new Error(`yt-dlp: ${msg.slice(0, 300)}`);
+}
+
+/**
+ * Download the chosen stretch of a YouTube video. Videos up to an hour come whole through yt-dlp's own downloader
+ * (about 10x faster: YouTube throttles ffmpeg fetching a part over one connection) and the part is cut here; the
+ * full download is deleted afterwards. A paused download carries on from its ".full.….part" file.
+ */
+async function downloadYouTube(
+  url: string,
+  startMs: number,
+  endMs: number,
+  base: string,
+  exact: boolean,
+  onProgress: (p: number) => void,
+  signal?: AbortSignal,
+) {
+  // A part ffmpeg left (the slower way, below) can't be carried on: start that one again.
+  const dir = path.dirname(base);
+  for (const f of await readdir(dir))
+    if (f.startsWith(path.basename(base)) && f.endsWith(".part") && !f.includes(".full.")) await rm(path.join(dir, f), { force: true });
+
+  const out = await run(
+    YTDLP,
+    [
+      ...YT_COMMON,
+      "--match-filter", `duration<=${WHOLE_MAX_S}`, // longer: nothing is downloaded, and only the part is fetched below
+      "--progress", "--newline", // --print makes yt-dlp quiet; --progress keeps the progress lines
+      "-o", `${base}.full.%(ext)s`, "--print", "after_move:filepath",
+      url,
+    ],
+    (line) => {
+      const p = downloadPercent(line);
+      if (p != null) onProgress(p * 0.9);
+    },
+    undefined,
+    signal,
+  ).catch(explainYtDlp);
+  const full = savedPath(out);
+  if (!full) return downloadYouTubePart(url, startMs, endMs, base, exact, onProgress, signal);
+
+  const { durationMs } = await probe(full);
+  if (keepsWhole(startMs, endMs, durationMs)) {
+    const target = `${base}${path.extname(full)}`;
+    await rename(full, target);
+    return target;
+  }
+  // Exact cuts re-encode the part; a source (cut into clips later, on its own timeline) is copied to save time.
+  const target = exact ? `${base}.mp4` : `${base}${path.extname(full)}`;
+  try {
+    await run("ffmpeg", [
+      "-y", "-v", "error", "-ss", String(startMs / 1000), "-i", full, "-t", String((endMs - startMs) / 1000), "-an",
+      ...(exact ? ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"] : ["-c", "copy"]),
+      target,
+    ]);
+  } finally {
+    await rm(full, { force: true });
+  }
+  onProgress(1);
+  return target;
+}
+
+/** Only the chosen stretch, fetched by ffmpeg through yt-dlp: slower, used for videos over an hour. */
+async function downloadYouTubePart(
+  url: string,
+  startMs: number,
+  endMs: number,
+  base: string,
+  exact: boolean,
+  onProgress: (p: number) => void,
+  signal?: AbortSignal,
+) {
   const lengthS = (endMs - startMs) / 1000;
   const out = await run(
     YTDLP,
     [
-      "--no-playlist", "--no-warnings", "--no-progress",
-      "--js-runtimes", "node", // the image has Node; yt-dlp needs a JS runtime for YouTube
-      "-f", "bv*", "-S", "res:1080,vcodec:h264,ext:mp4",
+      ...YT_COMMON, "--no-progress",
       // Exact cuts re-encode the part; a source (cut into clips later, on its own timeline) skips that to save time.
       "--download-sections", `*${startMs / 1000}-${endMs / 1000}`, ...(exact ? ["--force-keyframes-at-cuts"] : []),
       // yt-dlp runs ffmpeg with "-loglevel quiet", which hides its "time=" lines; -progress writes them anyway.
@@ -104,21 +223,15 @@ async function downloadYouTube(url: string, startMs: number, endMs: number, base
       const m = line.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
       if (m) onProgress(Math.min((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) / lengthS, 1));
     },
-  ).catch((e: Error) => {
-    if (looksLikeDiskFull(e)) throw e; // the job turns it into the disk-full message
-    const msg = e.message.replace(/^ERROR:\s*/, "").replace(/;?\s*please report this issue[\s\S]*$/i, "");
-    if (/\b(video is private|video unavailable|has been removed|account .* terminated)\b/i.test(msg)) throw new Error("YouTube says this video is unavailable or private.");
-    if (/\b(sign in to confirm your age|age-restricted|inappropriate for some users)\b/i.test(msg)) throw new Error("This video is age-restricted, so it can't be downloaded without signing in.");
-    if (/\bsign in to confirm you.re not a bot\b/i.test(msg)) throw new Error("YouTube is asking this PC to prove it isn't a bot. Wait a while and press Try again.");
-    if (/unable to (connect|download)|timed out|getaddrinfo|network/i.test(msg)) throw new Error("Couldn't reach YouTube. Check the internet connection and press Try again.");
-    throw new Error(`yt-dlp: ${msg.slice(0, 300)}`);
-  });
-  const file = out.trim().split("\n").pop();
+    signal,
+  ).catch(explainYtDlp);
+  const file = savedPath(out);
   if (!file) throw new Error("yt-dlp didn't say where it saved the clip.");
   return file;
 }
 
-export async function processClip(clipId: string, onProgress: (p: number) => void) {
+/** `signal` pauses or stops the download step (worker/index.ts watches the clip for that). */
+export async function processClip(clipId: string, onProgress: (p: number) => void, signal?: AbortSignal) {
   const clip = await db.query.clips.findFirst({ where: eq(schema.clips.id, clipId) });
   if (!clip) return;
   await mkdir(path.join(dirs.clips, "originals"), { recursive: true });
@@ -127,8 +240,14 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
   let original = clip.originalPath ? abs(clip.originalPath) : null;
   if (!original && clip.source === "youtube") {
     if (!clip.downloadUrl || clip.sourceStartMs == null || clip.sourceEndMs == null) throw new Error("This clip has no video to download.");
-    original = await downloadYouTube(clip.downloadUrl, clip.sourceStartMs, clip.sourceEndMs, path.join(dirs.clips, "originals", clip.id), !clip.isSource, (p) =>
-      onProgress(p * 0.4),
+    original = await downloadYouTube(
+      clip.downloadUrl,
+      clip.sourceStartMs,
+      clip.sourceEndMs,
+      path.join(dirs.clips, "originals", clip.id),
+      !clip.isSource,
+      (p) => onProgress(p * 0.4),
+      signal,
     );
     await db.update(schema.clips).set({ originalPath: rel(original) }).where(eq(schema.clips.id, clip.id));
   }
@@ -136,7 +255,7 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
     if (!clip.downloadUrl) throw new Error("This clip has no file to process.");
     const ext = path.extname(new URL(clip.downloadUrl).pathname).toLowerCase() || ".mp4";
     original = path.join(dirs.clips, "originals", `${clip.id}${ext}`);
-    await download(clip.downloadUrl, `${original}.part`, (p) => onProgress(p * 0.4));
+    await download(clip.downloadUrl, `${original}.part`, (p) => onProgress(p * 0.4), signal);
     await rename(`${original}.part`, original);
     await db.update(schema.clips).set({ originalPath: rel(original) }).where(eq(schema.clips.id, clip.id));
   }
@@ -163,9 +282,9 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
         progress: 1,
         error: null,
       })
-      .where(eq(schema.clips.id, clip.id))
+      .where(and(eq(schema.clips.id, clip.id), eq(schema.clips.status, "running")))
       .returning();
-    if (done.pendingCut) await cutIntoClips(done, done.pendingCut.startMs, done.pendingCut.endMs, done.pendingCut.pieceMs);
+    if (done?.pendingCut) await cutIntoClips(done, done.pendingCut.startMs, done.pendingCut.endMs, done.pendingCut.pieceMs);
     return;
   }
   const cutStart = clip.cutStartMs ?? 0;
@@ -190,6 +309,8 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
       const m = line.match(/^out_time_us=(\d+)/);
       if (m) onProgress(convertFrom + (1 - convertFrom) * 0.95 * Math.min(Number(m[1]) / 1000 / durationMs, 1));
     },
+    undefined,
+    signal,
   );
   await rename(`${out}.part.mp4`, out);
 
@@ -213,7 +334,8 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
       progress: 1,
       error: null,
     })
-    .where(eq(schema.clips.id, clip.id));
+    // Not if it was paused or stopped meanwhile: it stays that way (Resume / Try again reuse the original).
+    .where(and(eq(schema.clips.id, clip.id), eq(schema.clips.status, "running")));
 }
 
 // ---------- Watched folder ----------

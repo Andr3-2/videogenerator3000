@@ -18,6 +18,7 @@ import { useMediaShortcuts } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { AnalysisProgress, StatusBadge, type AnalysisStatus } from "./status-badge";
+import { StopAnalysis } from "./stop-analysis";
 
 type Word = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean; guessed: boolean };
 type Song = {
@@ -312,11 +313,19 @@ export function SongEditor({ id }: { id: string }) {
               {busy && (
                 <div className="flex flex-col gap-2 rounded-md border bg-secondary/40 p-3">
                   <AnalysisProgress stage={song.analysisStage} progress={song.analysisProgress} />
-                  <p className="text-xs text-muted-foreground">
-                    {song.analysisStatus === "transcribing"
-                      ? "The lyrics appear here when it's done. You can leave this page; it keeps going."
-                      : "Separating the vocals, timing each word and finding the beats. You can leave this page; it keeps going."}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      {song.analysisStatus === "transcribing"
+                        ? "The lyrics appear here when it's done. You can leave this page; it keeps going."
+                        : "Separating the vocals, timing each word and finding the beats. You can leave this page; it keeps going."}
+                    </p>
+                    <StopAnalysis
+                      songId={song.id}
+                      status={song.analysisStatus === "transcribing" ? "transcribing" : "analysing"}
+                      hasWords={song.words.length > 0}
+                      onStopped={load}
+                    />
+                  </div>
                 </div>
               )}
             </CardContent>

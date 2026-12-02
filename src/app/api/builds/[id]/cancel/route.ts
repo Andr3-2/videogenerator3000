@@ -18,7 +18,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const videos = await db.select().from(schema.videos).where(eq(schema.videos.buildId, id));
   if (!videos.length) return Response.json({ error: "Batch not found." }, { status: 404 });
 
-  const doomed = videos.filter((v) => v.status === "queued" || v.status === "running" || deleteFinished);
+  const doomed = videos.filter((v) => v.status === "queued" || v.status === "running" || v.status === "paused" || deleteFinished);
   await cancelUnsentPosts(doomed.map((v) => v.id));
   if (doomed.length) await db.delete(schema.videos).where(inArray(schema.videos.id, doomed.map((v) => v.id)));
   await Promise.all(doomed.filter((v) => v.filePath).map((v) => rm(safeDataPath(v.filePath!), { force: true })));

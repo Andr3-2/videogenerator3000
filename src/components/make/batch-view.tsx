@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, CircleStop, Download, Layers, MoreHorizontal, Plus, RotateCcw, Send, Star, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CircleStop, Download, Layers, MoreHorizontal, Pause, Play, Plus, RotateCcw, Send, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,7 +23,7 @@ import { toast } from "@/components/ui/toast";
 type Video = {
   id: string;
   index: number;
-  status: "queued" | "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed" | "paused";
   progress: number;
   error: string | null;
   hasFile: boolean;
@@ -64,6 +64,7 @@ export function BatchView({ id }: { id: string }) {
   const [confirm, setConfirm] = useState<null | "rest" | "all" | Video>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false); // the cancel dialog is open
+  const [pausing, setPausing] = useState(false);
   const [posting, setPosting] = useState(false);
   const [posts, setPosts] = useState<PostRow[]>([]);
   const [deleteFinished, setDeleteFinished] = useState(false);
@@ -105,6 +106,21 @@ export function BatchView({ id }: { id: string }) {
   const starred = batch.videos.filter((v) => v.isFavourite);
   const running = batch.videos.find((v) => v.status === "running");
   const queue = batch.videos.filter((v) => v.status === "queued");
+  const paused = batch.videos.filter((v) => v.status === "paused");
+
+  async function pauseBatch(action: "pause" | "resume") {
+    setPausing(true);
+    const res = await fetch(`/api/builds/${id}/pause`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    setPausing(false);
+    if (!res.ok) toast({ title: (await res.json().catch(() => null))?.error ?? "That didn't work.", variant: "error" });
+    else toast(action === "pause" ? "Rendering paused" : "Rendering resumed");
+    refreshStatus();
+    load();
+  }
   const overall = ((done + failed + (running?.progress ?? 0)) / Math.max(total, 1)) * 100;
   const shown = starredOnly ? starred : batch.videos;
 
@@ -219,16 +235,29 @@ export function BatchView({ id }: { id: string }) {
         </div>
       </div>
 
-      {working && (
+      {(working || paused.length > 0) && (
         <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
           <div className="flex flex-wrap items-start gap-4">
             <Progress value={overall} className="min-w-64 flex-1">
               <ProgressLabel className="flex items-center gap-2 font-normal">
-                <Spinner className="size-4" aria-hidden />
-                {running ? `Rendering video ${running.index} of ${total}` : `Waiting for the renderer (${queue.length} in line)`}
+                {working ? <Spinner className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
+                {running
+                  ? `Rendering video ${running.index} of ${total}`
+                  : working
+                    ? `Waiting for the renderer (${queue.length} in line)`
+                    : `Rendering paused (${paused.length} waiting)`}
               </ProgressLabel>
               <ProgressValue />
             </Progress>
+            {working ? (
+              <Button variant="outline" disabled={pausing} onClick={() => pauseBatch("pause")}>
+                <Pause aria-hidden /> Pause
+              </Button>
+            ) : (
+              <Button disabled={pausing} onClick={() => pauseBatch("resume")}>
+                <Play aria-hidden /> Resume
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={() => {
@@ -241,7 +270,9 @@ export function BatchView({ id }: { id: string }) {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {done} of {total} ready. Videos render one after another on your PC&apos;s CPU; you can leave this page and star the ready ones meanwhile.
+            {working
+              ? `${done} of ${total} ready. Videos render one after another on your PC's CPU; you can leave this page and star the ready ones meanwhile. Pause gives the CPU back.`
+              : `${done} of ${total} ready. The rest wait until you resume; a video that was rendering starts over.`}
           </p>
         </div>
       )}
@@ -411,9 +442,15 @@ function WallCard({
           </div>
         ) : (
           <div className="absolute inset-0 flex flex-col justify-end gap-2 p-3 text-white">
-            <Badge variant="info" className="gap-1.5 self-start">
-              <Spinner className="size-3" aria-hidden /> {video.status === "running" ? "Rendering" : place === 1 ? "Next" : `${ordinal(place)} in line`}
-            </Badge>
+            {video.status === "paused" ? (
+              <Badge variant="warning" className="gap-1.5 self-start">
+                <Pause className="size-3" aria-hidden /> Paused
+              </Badge>
+            ) : (
+              <Badge variant="info" className="gap-1.5 self-start">
+                <Spinner className="size-3" aria-hidden /> {video.status === "running" ? "Rendering" : place === 1 ? "Next" : `${ordinal(place)} in line`}
+              </Badge>
+            )}
             {video.status === "running" && (
               <Progress value={video.progress * 100} className="[&_[role=progressbar]]:bg-white/20">
                 <ProgressLabel className="text-xs font-normal text-white/80">Video {video.index}</ProgressLabel>

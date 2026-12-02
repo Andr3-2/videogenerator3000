@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type Video = {
   id: string;
-  status: "queued" | "running" | "done" | "failed";
+  status: "queued" | "running" | "done" | "failed" | "paused";
   progress: number;
   error: string | null;
   hasFile: boolean;
@@ -158,7 +158,7 @@ export function VideoView({ id }: { id: string }) {
             </div>
           ) : (
             <div className="flex aspect-[9/16] w-full max-w-[360px] flex-col items-center justify-center gap-4 self-center rounded-xl border bg-card p-6 text-center">
-              <p className="font-medium">{video.status === "queued" ? "Waiting to render…" : `Rendering… ${pct}%`}</p>
+              <p className="font-medium">{video.status === "paused" ? "Rendering paused" : video.status === "queued" ? "Waiting to render…" : `Rendering… ${pct}%`}</p>
               <div
                 className="h-2 w-full overflow-hidden rounded-full bg-secondary"
                 role="progressbar"
@@ -166,9 +166,13 @@ export function VideoView({ id }: { id: string }) {
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
-                <div className="h-full bg-primary transition-[width]" style={{ width: `${video.status === "queued" ? 0 : pct}%` }} />
+                <div className="h-full bg-primary transition-[width]" style={{ width: `${video.status === "queued" || video.status === "paused" ? 0 : pct}%` }} />
               </div>
-              <p className="text-xs text-muted-foreground">Renders run on your PC&apos;s CPU. You can leave this page; it keeps going.</p>
+              <p className="text-xs text-muted-foreground">
+                {video.status === "paused"
+                  ? "Its batch is paused. Resume it on the batch page."
+                  : "Renders run on your PC's CPU. You can leave this page; it keeps going."}
+              </p>
             </div>
           )}
         </div>

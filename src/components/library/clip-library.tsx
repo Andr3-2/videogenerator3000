@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, FolderInput, Layers, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, FolderInput, Layers, Pause, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import { cn, formatMs } from "@/lib/utils";
 import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { CutClip } from "./cut-clip";
+import { DownloadControls } from "./download-controls";
 import { FramingEditor, type Framing } from "./framing-editor";
 import { TrimEditor, type Trim } from "./trim-editor";
 import { ClipPreview } from "./clip-preview";
@@ -48,7 +49,11 @@ export type Clip = {
   clipCount: number;
   readyCount: number;
   busyCount: number;
-  status: "queued" | "running" | "done" | "failed";
+  /** Pieces of a source waiting because its cutting was paused. */
+  pausedCount: number;
+  /** The original is here (downloaded or imported): pausing or stopping now affects the conversion. */
+  hasOriginal: boolean;
+  status: "queued" | "running" | "done" | "failed" | "paused";
   progress: number;
   error: string | null;
   createdAt: string;
@@ -152,6 +157,7 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
                   await fetch(`/api/clips/${c.id}/retry`, { method: "POST" });
                   load();
                 }}
+                onChange={load}
               />
             </li>
           ))}
@@ -209,16 +215,20 @@ export function ClipCard({
   moodNames,
   onOpen,
   onRetry,
+  onChange,
 }: {
   clip: Clip;
   stamp: number;
   moodNames: string[];
   onOpen: () => void;
   onRetry: () => void;
+  /** Given: the card shows Pause / Stop while it downloads or converts (Library; a source's pieces are paused together). */
+  onChange?: () => void;
 }) {
   const { hover, props: hoverProps } = useHover();
   const ready = clip.status === "done";
   const source = clip.isSource;
+  const controls = onChange && (clip.status === "queued" || clip.status === "running" || clip.status === "paused");
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative">
@@ -266,6 +276,17 @@ export function ClipCard({
               </Progress>
             </div>
           )}
+          {clip.status === "paused" && (
+            <div className="absolute inset-0 flex flex-col justify-end gap-2 bg-zinc-900 p-3 text-white">
+              <Badge variant="warning" className="gap-1.5 self-start">
+                <Pause className="size-3" aria-hidden /> Paused
+              </Badge>
+              <Progress value={(source ? Math.min(clip.progress / 0.4, 1) : clip.progress) * 100} className="[&_[role=progressbar]]:bg-white/20">
+                <ProgressLabel className="text-xs font-normal text-white/80">{clip.hasOriginal ? "Conversion paused" : "Download paused"}</ProgressLabel>
+                <ProgressValue className="text-xs text-white/80" />
+              </Progress>
+            </div>
+          )}
           {clip.status === "failed" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-zinc-900 p-3 text-center text-xs text-white">
               <AlertTriangle className="size-5 text-amber-400" aria-hidden />
@@ -283,6 +304,8 @@ export function ClipCard({
         <Button size="sm" variant="outline" onClick={onRetry}>
           <RotateCcw aria-hidden /> Try again
         </Button>
+      ) : controls ? (
+        <DownloadControls clip={clip} percent={(source ? Math.min(clip.progress / 0.4, 1) : clip.progress) * 100} onChange={onChange} size="xs" />
       ) : (
         <div className="flex min-h-6 flex-wrap gap-1">
           {moodNames.length ? (

@@ -35,11 +35,11 @@ export function ActivityTrace({ className }: { className?: string }) {
       <Trace>
         {items.map((a) => {
           const Icon = ICON[a.kind];
-          const detail = a.status === "running" ? a.description : ago(a.agoMs);
+          const detail = a.status === "running" || a.status === "paused" ? a.description : ago(a.agoMs);
           const band = a.bandId ? bands.get(a.bandId) : undefined;
           return (
             <Link key={a.id} href={a.href} title={[band && tagged ? band.name : null, a.title, a.description].filter(Boolean).join(" · ")}>
-              <TraceLine status={a.status === "done" ? undefined : a.status} className="text-[13px]">
+              <TraceLine status={a.status === "done" ? undefined : a.status === "paused" ? "pending" : a.status} className="text-[13px]">
                 <TraceIcon className="relative">
                   <Icon />
                   {tagged && band && (
@@ -53,7 +53,7 @@ export function ActivityTrace({ className }: { className?: string }) {
                     <CircleAlert />
                   </TraceIcon>
                 )}
-                <span className="sr-only">{a.status === "running" ? "(in progress)" : a.status === "error" ? "(failed)" : `(${ago(a.agoMs)} ago)`}</span>
+                <span className="sr-only">{a.status === "running" ? "(in progress)" : a.status === "paused" ? "(paused)" : a.status === "error" ? "(failed)" : `(${ago(a.agoMs)} ago)`}</span>
               </TraceLine>
             </Link>
           );

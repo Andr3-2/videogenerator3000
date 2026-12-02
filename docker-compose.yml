@@ -2,7 +2,9 @@ name: vg3000
 
 services:
   web:
-    build: .
+    # The same image as the worker (built once, under the worker, which also runs in dev where web doesn't).
+    image: vg3000-app
+    pull_policy: never
     ports:
       - "3000:3000"
     env_file: .env
@@ -17,6 +19,7 @@ services:
 
   worker:
     build: .
+    image: vg3000-app
     command: ["npm", "run", "worker"]
     env_file: .env
     environment:

@@ -8,7 +8,7 @@ from bullmq import Worker
 
 import db
 import pipeline
-from progress import Progress
+from progress import JobStopped, Progress
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 
@@ -29,14 +29,16 @@ def _run(kind: str, song_id: str, data: dict):
             return
         db.save_realign(song_id, line, words)
         return
-    with Progress(song_id) as progress:
+    token = data.get("token")
+    with Progress(song_id, token) as progress:
+        progress.check(force=True)  # stopped while waiting in line
         if kind == "transcribe":
             out = pipeline.run_transcribe(song, progress)
-            db.save_transcript(song_id, out["lyrics_text"], out["duration_ms"], out["vocals_path"])
+            db.save_transcript(song_id, out["lyrics_text"], out["duration_ms"], out["vocals_path"], token)
         elif kind == "analyze":
             out = pipeline.run_analyze(song, progress)
             db.save_analysis(
-                song_id, out["words"], out["beats_ms"], out["downbeats_ms"], out["bpm"], out["duration_ms"], out["vocals_path"]
+                song_id, out["words"], out["beats_ms"], out["downbeats_ms"], out["bpm"], out["duration_ms"], out["vocals_path"], token
             )
         else:
             raise ValueError(f"Unknown job kind: {kind}")
@@ -50,10 +52,13 @@ async def process(job, token):
         # Heavy GPU work runs in a thread so the event loop keeps renewing the job lock.
         await asyncio.to_thread(_run, kind, song_id, job.data)
         print(f"[{kind}] {song_id} done")
+    except JobStopped:
+        pipeline._free_gpu()
+        print(f"[{kind}] {song_id} stopped from the app")  # the app already put the song back; not a failure
     except Exception as err:
         traceback.print_exc()
         message = str(err).strip().splitlines()[0][:300] if str(err).strip() else type(err).__name__
-        db.set_status(song_id, "failed", message)
+        db.set_status(song_id, "failed", message, job.data.get("token"))
         raise
 
 

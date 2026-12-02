@@ -1,5 +1,6 @@
 // Starting the analyzer on a song (POST /api/songs/[id]/transcribe and /analyze): the checks and the queueing are the
 // same for both jobs.
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { enqueueAnalysis } from "@/lib/queue";
@@ -21,10 +22,18 @@ export async function startSongJob(id: string, kind: keyof typeof STATUS, check?
   }
   const problem = check?.(song);
   if (problem) return Response.json({ error: problem }, { status: 400 });
+  const token = randomUUID();
   await db
     .update(schema.songs)
-    .set({ analysisStatus: STATUS[kind], analysisError: null, analysisProgress: 0, analysisStage: "Waiting for the analyzer", updatedAt: new Date() })
+    .set({
+      analysisStatus: STATUS[kind],
+      analysisError: null,
+      analysisProgress: 0,
+      analysisStage: "Waiting for the analyzer",
+      analysisJob: token,
+      updatedAt: new Date(),
+    })
     .where(eq(schema.songs.id, id));
-  await enqueueAnalysis({ songId: id, kind });
+  await enqueueAnalysis({ songId: id, kind, token });
   return Response.json({ ok: true }, { status: 202 });
 }

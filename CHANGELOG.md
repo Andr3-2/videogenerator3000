@@ -4,6 +4,19 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.3.2 — 2026-12-02
+
+### New
+- Pause, resume and stop a YouTube download, on its page or its Library card. Paused downloads carry on from where they were.
+- Pause, resume and stop cutting a video into clips. Stopping keeps the clips already made.
+- Pause and resume a batch while it renders, to give your PC back for a while. The video that was rendering starts over when you resume.
+- Stop transcribing or analysing a song. The song goes back to how it was.
+
+### Better
+- YouTube downloads are about 10 times faster, and show their real progress.
+- Analysing a song again is faster: it reuses the vocals it separated before.
+- Updating builds the app once instead of twice, and keeps one copy of it on disk.
+
 ## 0.3.1 — 2026-12-02
 
 ### Fixed

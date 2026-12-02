@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -18,4 +18,14 @@ export async function removeClipFiles(clip: { id: string; originalPath: string |
     if (!shared) files.push(path.join(DATA_DIR, clip.originalPath));
   }
   await Promise.all(files.map((f) => rm(f, { force: true })));
+}
+
+/** Whether a file in originals/ is a half-finished download of this clip (yt-dlp's .part files, a whole video not yet cut). */
+export const isDownloadLeftover = (id: string, file: string) => file.startsWith(`${id}.`) && (file.endsWith(".part") || file.includes(".full."));
+
+/** Remove a stopped or deleted download's half-finished files. */
+export async function removeDownloadLeftovers(id: string) {
+  const dir = path.join(dirs.clips, "originals");
+  const files = await readdir(dir).catch(() => [] as string[]);
+  await Promise.all(files.filter((f) => isDownloadLeftover(id, f)).map((f) => rm(path.join(dir, f), { force: true })));
 }

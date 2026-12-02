@@ -5,7 +5,7 @@ import IORedis from "ioredis";
 export const QUEUES = { analysis: "analysis", render: "render", clips: "clips" } as const;
 
 export type AnalysisJob =
-  | { songId: string; kind: "transcribe" | "analyze" }
+  | { songId: string; kind: "transcribe" | "analyze"; token: string }
   // The timing editor's "Re-align this line": one line, within the stretch the user chose.
   | { songId: string; kind: "realign"; lineIndex: number; startMs: number; endMs: number };
 export type RenderJob = { videoId: string };

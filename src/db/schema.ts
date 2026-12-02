@@ -75,6 +75,8 @@ export const songs = pgTable("songs", {
   // Set by the analyzer while it works: 0..1 and the step it's on ("Separating vocals").
   analysisProgress: real("analysis_progress").notNull().default(0),
   analysisStage: text("analysis_stage"),
+  // The running transcribe/analyze job's token: Stop clears it, which tells the analyzer to stop (analyzer/progress.py).
+  analysisJob: text("analysis_job"),
   vocalsPath: text("vocals_path"),
   lastBuild: jsonb("last_build").$type<LastBuild>(),
   // Archived songs are hidden from the Songs list; nothing is deleted.
@@ -130,7 +132,8 @@ export const moods = pgTable("moods", {
   isDefault: boolean("is_default").notNull().default(false),
 });
 
-export const jobStatus = pgEnum("job_status", ["queued", "running", "done", "failed"]);
+// "paused": only library downloads use it (paused from a source's page; src/lib/download-control.ts).
+export const jobStatus = pgEnum("job_status", ["queued", "running", "done", "failed", "paused"]);
 export const clipSource = pgEnum("clip_source", ["upload", "watched", "pexels", "pixabay", "youtube"]);
 export const clipFit = pgEnum("clip_fit", ["crop", "blur"]);
 

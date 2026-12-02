@@ -24,38 +24,54 @@ def get_song(song_id: str) -> dict | None:
         return dict(zip(keys, row))
 
 
-def set_status(song_id: str, status: str, error: str | None = None):
+# Writes for a transcribe/analyze job only apply while it's still the song's job: Stop in the app clears the token
+# (analysis_job), and a new job replaces it. "is not distinct from" also matches jobs queued before tokens existed.
+_MINE = "analysis_job is not distinct from %s"
+
+
+def job_is_current(song_id: str, token: str | None) -> bool:
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute(f"select 1 from songs where id = %s and {_MINE}", (song_id, token))
+        return cur.fetchone() is not None
+
+
+def set_status(song_id: str, status: str, error: str | None = None, token: str | None = None):
     with connect() as conn:
         conn.execute(
-            "update songs set analysis_status = %s, analysis_error = %s, analysis_stage = null, updated_at = now() where id = %s",
-            (status, error, song_id),
+            f"""update songs set analysis_status = %s, analysis_error = %s, analysis_stage = null, analysis_job = null,
+                updated_at = now() where id = %s and {_MINE}""",
+            (status, error, song_id, token),
         )
 
 
-def set_progress(song_id: str, stage: str, progress: float):
+def set_progress(song_id: str, stage: str, progress: float, token: str | None = None):
     with connect() as conn:
         conn.execute(
-            "update songs set analysis_stage = %s, analysis_progress = %s where id = %s",
-            (stage, progress, song_id),
+            f"update songs set analysis_stage = %s, analysis_progress = %s where id = %s and {_MINE}",
+            (stage, progress, song_id, token),
         )
 
 
-def save_transcript(song_id: str, lyrics_text: str, duration_ms: int, vocals_path: str):
+def save_transcript(song_id: str, lyrics_text: str, duration_ms: int, vocals_path: str, token: str | None = None):
     with connect() as conn:
         conn.execute(
-            """update songs set lyrics_text = %s, lyrics_source = 'transcribed', duration_ms = %s,
+            f"""update songs set lyrics_text = %s, lyrics_source = 'transcribed', duration_ms = %s,
                vocals_path = %s, analysis_status = 'awaiting_review', analysis_error = null,
-               analysis_progress = 1, analysis_stage = null, updated_at = now()
-               where id = %s""",
-            (lyrics_text, duration_ms, vocals_path, song_id),
+               analysis_progress = 1, analysis_stage = null, analysis_job = null, updated_at = now()
+               where id = %s and {_MINE}""",
+            (lyrics_text, duration_ms, vocals_path, song_id, token),
         )
 
 
 def save_analysis(song_id: str, words: list[dict], beats_ms: list[int], downbeats_ms: list[int], bpm: float | None,
-                  duration_ms: int, vocals_path: str):
-    """Replace the song's word timings and beat grid in one transaction, then mark it ready."""
+                  duration_ms: int, vocals_path: str, token: str | None = None):
+    """Replace the song's word timings and beat grid in one transaction, then mark it ready. Nothing changes if the
+    job was stopped meanwhile (the song row is locked first, so Stop can't slip in between)."""
     with psycopg.connect(DATABASE_URL) as conn:
         with conn.transaction():
+            mine = conn.execute(f"select 1 from songs where id = %s and {_MINE} for update", (song_id, token)).fetchone()
+            if not mine:
+                return
             conn.execute("delete from song_words where song_id = %s", (song_id,))
             with conn.cursor() as cur:
                 cur.executemany(
@@ -74,7 +90,7 @@ def save_analysis(song_id: str, words: list[dict], beats_ms: list[int], downbeat
             )
             conn.execute(
                 """update songs set analysis_status = 'ready', analysis_error = null, duration_ms = %s,
-                   vocals_path = %s, analysis_progress = 1, analysis_stage = null, updated_at = now() where id = %s""",
+                   vocals_path = %s, analysis_progress = 1, analysis_stage = null, analysis_job = null, updated_at = now() where id = %s""",
                 (duration_ms, vocals_path, song_id),
             )
 

@@ -37,8 +37,12 @@ function serveUrl() {
   return bundled;
 }
 
-/** Thrown when a render is stopped because its video was deleted (a cancelled batch). */
-export class RenderCancelled extends Error {}
+/** Thrown when a render is stopped because its video was deleted (a cancelled batch) or paused (a paused batch). */
+export class RenderCancelled extends Error {
+  constructor(readonly reason: "deleted" | "paused") {
+    super(reason === "paused" ? "Paused" : "Cancelled");
+  }
+}
 
 export async function renderVideo(videoId: string, onProgress: (p: number) => void) {
   const video = await db.query.videos.findFirst({
@@ -119,18 +123,19 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
   await mkdir(dirs.renders, { recursive: true });
   const finalPath = path.join(dirs.renders, `${videoId}.mp4`);
   const partPath = `${finalPath}.part.mp4`;
-  // Every 2 s, check the video still exists: cancelling a batch deletes it, which stops this render.
+  // Every 2 s, check the video still exists and isn't paused: cancelling a batch deletes it, pausing one marks it.
   const { cancelSignal, cancel } = makeCancelSignal();
-  let cancelled = false;
+  let cancelled: RenderCancelled["reason"] | null = null;
   const watch = setInterval(async () => {
     const still = await db.query.videos
       .findFirst({
         where: eq(schema.videos.id, videoId),
-        columns: { id: true },
+        columns: { status: true },
       })
-      .catch(() => true);
-    if (!still && !cancelled) {
-      cancelled = true;
+      .catch(() => ({ status: "running" as const }));
+    const reason = !still ? "deleted" : still.status === "paused" ? "paused" : null;
+    if (reason && !cancelled) {
+      cancelled = reason;
       cancel();
     }
   }, 2000);
@@ -152,7 +157,7 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
   } catch (err) {
     if (cancelled) {
       await rm(partPath, { force: true });
-      throw new RenderCancelled("Cancelled");
+      throw new RenderCancelled(cancelled);
     }
     throw err;
   } finally {
@@ -160,7 +165,7 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
   }
   if (cancelled) {
     await rm(partPath, { force: true });
-    throw new RenderCancelled("Cancelled");
+    throw new RenderCancelled(cancelled);
   }
   await rename(partPath, finalPath); // only a finished file gets the real name
   return path.relative(DATA_DIR, finalPath);

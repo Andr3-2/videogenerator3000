@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ExternalLink, Layers, MoreHorizontal, Scissors, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Layers, MoreHorizontal, Pause, Play, RotateCcw, Scissors, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { isStopped } from "@/lib/download-control";
+import { clipAction, DownloadControls } from "./download-controls";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { formatMs } from "@/lib/utils";
 import { busy, ClipCard, OpenClipDialog, type Clip } from "./clip-library";
@@ -139,8 +142,12 @@ export function SourceView({ id }: { id: string }) {
         </p>
       )}
 
+      {ready && source.clips.some((c) => c.status === "queued" || c.status === "running" || c.status === "paused") && (
+        <CuttingProgress source={source} onChange={load} />
+      )}
+
       {!ready ? (
-        <SourceProgress source={source} onRetry={load} />
+        <SourceProgress source={source} onChange={load} />
       ) : (
         <div className="flex flex-wrap items-start gap-5 rounded-xl border bg-card p-4">
           <OriginalPreview source={source} />
@@ -211,26 +218,126 @@ function Stat({ label, value, icon }: { label: string; value: string; icon?: Rea
   );
 }
 
-function SourceProgress({ source, onRetry }: { source: Source; onRetry: () => void }) {
-  if (source.status === "failed")
+/** The download's progress, with Pause / Resume and Stop. */
+function SourceProgress({ source, onChange }: { source: Source; onChange: () => void }) {
+  const [sending, setSending] = useState(false);
+  if (source.status === "failed") {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
         <span>{source.error ?? "The download failed."}</span>
-        <Button variant="outline" onClick={async () => (await fetch(`/api/clips/${source.id}/retry`, { method: "POST" }), onRetry())}>
-          Try again
+        <Button
+          variant="outline"
+          disabled={sending}
+          onClick={async () => {
+            setSending(true);
+            await clipAction(source.id, "retry", "Downloading again");
+            setSending(false);
+            onChange();
+          }}
+        >
+          <RotateCcw aria-hidden /> {isStopped(source.error) ? "Download again" : "Try again"}
         </Button>
       </div>
     );
+  }
+  const paused = source.status === "paused";
   // The worker gives the download the first 40% of a clip's bar; a source has nothing after it.
+  const percent = Math.min(source.progress / 0.4, 1) * 100;
   return (
-    <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
-      <Progress value={Math.min(source.progress / 0.4, 1) * 100}>
+    <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+      <Progress value={percent}>
         <ProgressLabel className="flex items-center gap-2 font-normal">
-          <Spinner className="size-4" aria-hidden /> {source.status === "queued" ? "Waiting to download" : "Downloading the video"}
+          {paused ? <Pause className="size-4" aria-hidden /> : <Spinner className="size-4" aria-hidden />}
+          {paused ? "Download paused" : source.status === "queued" ? "Waiting to download" : "Downloading the video"}
         </ProgressLabel>
         <ProgressValue />
       </Progress>
-      <p className="text-xs text-muted-foreground">The clips are cut as soon as it&apos;s here. You can leave this page; it keeps going.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          {paused
+            ? "What's downloaded so far is kept. Resume carries on from there."
+            : "The clips are cut as soon as it's here. You can leave this page; it keeps going."}
+        </p>
+        <DownloadControls clip={source} percent={percent} onChange={onChange} />
+      </div>
+    </div>
+  );
+}
+
+/** Cutting a source into clips: how many are made, with Pause / Resume and Stop for the rest. */
+function CuttingProgress({ source, onChange }: { source: Source; onChange: () => void }) {
+  const [sending, setSending] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const total = source.clips.length;
+  const made = source.clips.filter((c) => c.status === "done").length;
+  const left = source.clips.filter((c) => c.status === "queued" || c.status === "running" || c.status === "paused").length;
+  const paused = source.clips.some((c) => c.status === "paused") && !source.clips.some((c) => c.status === "queued" || c.status === "running");
+  const act = async (action: "pause" | "resume" | "stop") => {
+    setSending(true);
+    setConfirmStop(false);
+    const res = await fetch(`/api/clips/${source.id}/cutting`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json().catch(() => null);
+    setSending(false);
+    if (!res.ok) toast({ title: data?.error ?? "That didn't work.", variant: "error" });
+    else if (action === "pause") toast("Cutting paused");
+    else if (action === "resume") toast("Cutting resumed");
+    else toast(`${data.count} clip${data.count === 1 ? "" : "s"} not made yet removed`);
+    onChange();
+  };
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+      <Progress value={total ? (made / total) * 100 : 0}>
+        <ProgressLabel className="flex items-center gap-2 font-normal">
+          {paused ? <Pause className="size-4" aria-hidden /> : <Spinner className="size-4" aria-hidden />}
+          {paused ? "Cutting paused" : "Cutting into clips"}: {made} of {total} made
+        </ProgressLabel>
+        <ProgressValue />
+      </Progress>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          {paused ? "The clips not made yet wait until you resume." : "Clips appear below as they're made. Pause gives the PC back meanwhile."}
+        </p>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled={sending} onClick={() => setConfirmStop(true)}>
+            <Square aria-hidden /> Stop
+          </Button>
+          {paused ? (
+            <Button size="sm" disabled={sending} onClick={() => act("resume")}>
+              <Play aria-hidden /> Resume
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" disabled={sending} onClick={() => act("pause")}>
+              <Pause aria-hidden /> Pause
+            </Button>
+          )}
+        </div>
+      </div>
+      {confirmStop && (
+        <Dialog open onClose={() => setConfirmStop(false)} title="Stop cutting?">
+          <p className="text-sm">
+            The <strong>{left}</strong> clip{left === 1 ? "" : "s"} not made yet {left === 1 ? "is" : "are"} removed. The {made} already made stay, and Cut
+            more clips can make the rest later.
+          </p>
+          {!paused && <p className="text-sm text-muted-foreground">Pause instead keeps them waiting, so you can carry on later.</p>}
+          <div className="flex justify-end gap-2 border-t pt-4">
+            <Button variant="outline" onClick={() => setConfirmStop(false)}>
+              Cancel
+            </Button>
+            {!paused && (
+              <Button variant="outline" disabled={sending} onClick={() => act("pause")}>
+                <Pause aria-hidden /> Pause instead
+              </Button>
+            )}
+            <Button variant="destructive" disabled={sending} onClick={() => act("stop")}>
+              <Square aria-hidden /> Stop cutting
+            </Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

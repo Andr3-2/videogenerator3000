@@ -42,6 +42,8 @@ export function clipJson(r: ClipRow, moodIds: string[], children?: ClipRow[]) {
     clipCount: children?.length ?? 0,
     readyCount: children?.filter((c) => c.status === "done").length ?? 0,
     busyCount: children?.filter((c) => c.status === "queued" || c.status === "running").length ?? 0,
+    pausedCount: children?.filter((c) => c.status === "paused").length ?? 0,
+    hasOriginal: Boolean(r.originalPath), // downloaded (or imported): pausing or stopping now affects the conversion
     status: r.status,
     version: [r.status, r.cutStartMs, r.cutEndMs, r.fit, r.cropX, r.cropY, r.zoom, r.durationMs].join("-"),
     progress: r.progress,

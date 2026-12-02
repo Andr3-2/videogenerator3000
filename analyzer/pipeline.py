@@ -66,6 +66,18 @@ def data_path(stored: str) -> str:
 # ---------- Vocals ----------
 
 
+def reusable_vocals(song: dict) -> str | None:
+    """The vocal stem from an earlier transcribe or analysis, if it's still on disk. A song's audio never changes, so
+    separating it again (the slowest step) would give the same file."""
+    stored = song.get("vocals_path")
+    if not stored:
+        return None
+    try:
+        return stored if os.path.getsize(data_path(stored)) > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
 def isolate_vocals(song_id: str, audio_file: str, progress=None, span: tuple[float, float] = (0.0, 0.5)) -> str:
     """Write the vocal stem to /data/vocals/<id>_vocals.wav and return its stored path."""
     from audio_separator.separator import Separator
@@ -430,7 +442,11 @@ def _analyze(song: dict, lyric_words: list[LyricWord], progress) -> dict:
     import whisperx
 
     audio_file = data_path(song["audio_path"])
-    vocals_path = isolate_vocals(song["id"], audio_file, progress, (0.0, 0.45))
+    vocals_path = reusable_vocals(song)
+    if vocals_path:
+        progress.step("Using the vocals separated before", 0.0, 0.45)
+    else:
+        vocals_path = isolate_vocals(song["id"], audio_file, progress, (0.0, 0.45))
     audio = whisperx.load_audio(data_path(vocals_path))
     total = len(audio) / SAMPLE_RATE
     progress.step("Loading Whisper" if "whisper" in _models else "Loading Whisper (first time: downloads ~3 GB)", 0.45, 0.52)

@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { isStopped } from "@/lib/download-control";
 import { PLATFORM_NAME } from "@/lib/posting";
 
 // The newest things the app is doing or has done, for the trace at the bottom of the menu: renders, posts,
@@ -9,7 +10,7 @@ import { PLATFORM_NAME } from "@/lib/posting";
 export type Activity = {
   id: string;
   kind: "render" | "post" | "library" | "cut" | "song";
-  status: "running" | "done" | "error";
+  status: "running" | "paused" | "done" | "error";
   title: string;
   description?: string;
   href: string;
@@ -44,6 +45,7 @@ export async function recentActivity(limit = 5): Promise<Activity[]> {
       total: sql<number>`count(${schema.videos.id})`.mapWith(Number),
       done: sql<number>`count(*) filter (where ${schema.videos.status} = 'done')`.mapWith(Number),
       failed: sql<number>`count(*) filter (where ${schema.videos.status} = 'failed')`.mapWith(Number),
+      paused: sql<number>`count(*) filter (where ${schema.videos.status} = 'paused')`.mapWith(Number),
       progress: sql<number>`coalesce(avg(${schema.videos.progress}), 0)`.mapWith(Number),
       firstVideo: sql<string | null>`min(${schema.videos.id}::text)`,
     })
@@ -59,7 +61,17 @@ export async function recentActivity(limit = 5): Promise<Activity[]> {
     const batch = b.mode === "batch";
     const href = batch ? `/batches/${b.id}` : b.firstVideo ? `/videos/${b.firstVideo}` : "/";
     const finished = b.done + b.failed;
-    if (finished < b.total)
+    if (b.paused && finished + b.paused === b.total)
+      add({
+        id: `build-${b.id}`,
+        kind: "render",
+        status: "paused",
+        title: batch ? `Paused rendering ${s(b.total, "video")} of ${b.song}` : `Paused rendering a video of ${b.song}`,
+        description: `${b.done}/${b.total}`,
+        href,
+        at: b.createdAt,
+      });
+    else if (finished < b.total)
       add({
         id: `build-${b.id}`,
         kind: "render",
@@ -126,6 +138,7 @@ export async function recentActivity(limit = 5): Promise<Activity[]> {
       source: schema.clips.source,
       status: schema.clips.status,
       progress: schema.clips.progress,
+      error: schema.clips.error,
       isSource: schema.clips.isSource,
       createdAt: schema.clips.createdAt,
     })
@@ -137,16 +150,22 @@ export async function recentActivity(limit = 5): Promise<Activity[]> {
     const name = c.name?.trim() || "a clip";
     const downloaded = c.source === "pexels" || c.source === "pixabay" || c.source === "youtube";
     const href = c.isSource ? `/library/${c.id}` : "/library";
+    // A source only downloads: that is the first 40% of a clip's bar (worker/clips.ts).
+    const progress = c.isSource ? Math.min(c.progress / 0.4, 1) : c.progress;
     if (c.status === "queued" || c.status === "running")
       add({
         id: `clip-${c.id}`,
         kind: "library",
         status: "running",
         title: `${downloaded ? "Downloading" : "Importing"} ${name}`,
-        description: pct(c.progress),
+        description: pct(progress),
         href,
         at: c.createdAt,
       });
+    else if (c.status === "paused")
+      add({ id: `clip-${c.id}`, kind: "library", status: "paused", title: `Paused downloading ${name}`, description: pct(progress), href, at: c.createdAt });
+    else if (c.status === "failed" && isStopped(c.error))
+      add({ id: `clip-${c.id}`, kind: "library", status: "done", title: `Stopped ${downloaded ? "downloading" : "importing"} ${name}`, href, at: c.createdAt });
     else if (c.status === "failed")
       add({ id: `clip-${c.id}`, kind: "library", status: "error", title: `Failed to ${downloaded ? "download" : "import"} ${name}`, href, at: c.createdAt });
     else add({ id: `clip-${c.id}`, kind: "library", status: "done", title: `Added ${name} to the library`, href, at: c.createdAt });

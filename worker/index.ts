@@ -1,12 +1,16 @@
 // The Node worker: renders videos with Remotion, processes library clips, and (from step 6) sends posts to Buffer.
 import { Worker } from "bullmq";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import IORedis from "ioredis";
 import { db, schema } from "../src/db";
-import { processClip, scanWatchedFolder, updateYtDlp } from "./clips";
+import { ClipStopped, processClip, scanWatchedFolder, updateYtDlp } from "./clips";
+import { removeDownloadLeftovers } from "../src/lib/clip-files";
+import { stopReason } from "../src/lib/download-control";
 import { ensureBands } from "../src/lib/bands";
 import { failureMessage } from "../src/lib/disk-space";
-import { DATA_DIR } from "../src/lib/storage";
+import { DATA_DIR, dirs } from "../src/lib/storage";
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { syncAllBands } from "../src/lib/metrics";
 import { convertImportsToSources } from "../src/lib/clip-sources";
 import { postingRound, recoverPosts, sweepHosted } from "./posting";
@@ -19,10 +23,13 @@ const render = new Worker(
   async (job) => {
     const { videoId } = job.data as { videoId: string };
     const setVideo = (values: Partial<typeof schema.videos.$inferInsert>) => db.update(schema.videos).set(values).where(eq(schema.videos.id, videoId));
-    // Deleted while waiting in line (e.g. "Delete the rest" on a batch): nothing to do.
-    const exists = await db.query.videos.findFirst({ where: eq(schema.videos.id, videoId), columns: { id: true } });
-    if (!exists) return;
-    await setVideo({ status: "running", progress: 0, error: null });
+    // Only a video still waiting starts: one deleted ("Cancel batch") or paused while in line is skipped.
+    const [claimed] = await db
+      .update(schema.videos)
+      .set({ status: "running", progress: 0, error: null })
+      .where(and(eq(schema.videos.id, videoId), eq(schema.videos.status, "queued")))
+      .returning({ id: schema.videos.id });
+    if (!claimed) return;
     console.log(`[render] ${videoId} started`);
     let last = 0;
     try {
@@ -37,15 +44,18 @@ const render = new Worker(
       console.log(`[render] ${videoId} done: ${filePath}`);
     } catch (err) {
       if (err instanceof RenderCancelled) {
-        console.log(`[render] ${videoId} cancelled`);
-        return; // its video is gone; nothing to record
+        // Deleted: nothing to record. Paused: it starts over when resumed (a render can't carry on halfway).
+        if (err.reason === "paused") await setVideo({ progress: 0 });
+        console.log(`[render] ${videoId} ${err.reason}`);
+        return;
       }
-      await setVideo({ status: "failed", error: await failureMessage(err, DATA_DIR) });
+      const retrying = job.attemptsMade + 1 < (job.opts.attempts ?? 1);
+      await setVideo({ status: retrying ? "queued" : "failed", error: await failureMessage(err, DATA_DIR) });
       throw err;
     }
   },
   // One render at a time: each one already uses several CPU cores.
-  { connection, concurrency: 1, lockDuration: 600_000 },
+  { connection, concurrency: 1, lockDuration: 600_000, autorun: false },
 );
 
 const clips = new Worker(
@@ -53,28 +63,73 @@ const clips = new Worker(
   async (job) => {
     const { clipId } = job.data as { clipId: string };
     const setClip = (values: Partial<typeof schema.clips.$inferInsert>) => db.update(schema.clips).set(values).where(eq(schema.clips.id, clipId));
-    await setClip({ status: "running", progress: 0, error: null });
-    let last = 0;
+    // Only a clip still waiting starts: one paused, stopped or deleted while in line stays as it is (and a second job
+    // for the same clip, e.g. from Resume, finds it already running or done). A resumed download keeps its progress,
+    // since yt-dlp carries on from where it was.
+    const [claimed] = await db
+      .update(schema.clips)
+      .set({ status: "running", error: null })
+      .where(and(eq(schema.clips.id, clipId), eq(schema.clips.status, "queued")))
+      .returning({ progress: schema.clips.progress });
+    if (!claimed) return;
+    let last = claimed.progress;
+
+    // Every second, check whether it was paused, stopped or deleted from its page.
+    const stop = new AbortController();
+    let reason: ReturnType<typeof stopReason> = null;
+    const watch = setInterval(async () => {
+      const row = await db.query.clips.findFirst({ where: eq(schema.clips.id, clipId), columns: { status: true } }).catch(() => ({ status: "running" as const }));
+      reason = stopReason(row);
+      if (reason) stop.abort();
+    }, 1000);
     try {
-      await processClip(clipId, (p) => {
-        if (p - last >= 0.03) {
-          last = p;
-          setClip({ progress: p }).catch(() => undefined);
-        }
-      });
+      await processClip(
+        clipId,
+        (p) => {
+          if (p - last >= 0.03 && !reason) {
+            last = p;
+            setClip({ progress: p }).catch(() => undefined);
+          }
+        },
+        stop.signal,
+      );
       console.log(`[clips] ${clipId} ready`);
     } catch (err) {
-      await setClip({ status: "failed", error: await failureMessage(err, DATA_DIR) });
+      if (err instanceof ClipStopped) {
+        // The page already set the status. Pausing keeps a half-finished download to carry on from; a conversion
+        // starts over either way.
+        await rm(path.join(dirs.clips, `${clipId}.mp4.part.mp4`), { force: true });
+        if (reason !== "paused") await removeDownloadLeftovers(clipId);
+        console.log(`[clips] ${clipId} ${reason ?? "stopped"}`);
+        return; // not a failure: no retry
+      }
+      // A failure BullMQ tries again stays "queued", so the next try can start it.
+      const retrying = job.attemptsMade + 1 < (job.opts.attempts ?? 1);
+      await setClip({ status: retrying ? "queued" : "failed", error: await failureMessage(err, DATA_DIR) });
       throw err;
+    } finally {
+      clearInterval(watch);
     }
   },
   // Separate from renders, so a new clip doesn't wait for a long render. One at a time keeps the PC usable.
-  { connection, concurrency: 1, lockDuration: 300_000 },
+  { connection, concurrency: 1, lockDuration: 300_000, autorun: false },
 );
 
 for (const w of [render, clips]) {
   w.on("failed", (job, err) => console.error(`[${w.name}] job ${job?.id} failed: ${err.message}`));
 }
+
+// Work that was running when the worker last stopped goes back in line: its job is handed out again, and only a
+// waiting clip or video is started (see above).
+Promise.all([
+  db.update(schema.clips).set({ status: "queued" }).where(eq(schema.clips.status, "running")),
+  db.update(schema.videos).set({ status: "queued" }).where(eq(schema.videos.status, "running")),
+])
+  .catch((err) => console.error(`[worker] ${err.message}`))
+  .finally(() => {
+    render.run();
+    clips.run();
+  });
 
 // The watched folder is checked every 30 seconds for new clips.
 const watchTimer = setInterval(() => scanWatchedFolder().catch((err) => console.error(`[watch] ${err.message}`)), 30_000);
