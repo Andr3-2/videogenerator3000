@@ -1,9 +1,13 @@
 // Video hosting: Buffer has no upload, it downloads each video from a public link. So that nothing on this PC has to be
 // reachable from the internet, the worker uploads the MP4 to S3-compatible storage (Cloudflare R2, Backblaze B2, …) right before a post
-// goes out, hands Buffer that link, and deletes the copy once the post is live. Nothing on this PC is reachable from
-// outside. Requests are signed with AWS Signature V4 using node:crypto, so no SDK is needed.
+// goes out, hands Buffer that link, and deletes the copy once the video's posts are live. One upload per video is shared
+// by its posts (worker/posting.ts). Requests are signed with AWS Signature V4 using node:crypto, so no SDK is needed.
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { errorMessage } from "@/lib/utils";
 
 export type Hosting = {
   /** The S3 API address, e.g. https://<account id>.r2.cloudflarestorage.com (no bucket in it). */
@@ -113,13 +117,42 @@ async function failure(res: Response, what: string) {
   return new Error(`${what} failed (${res.status}${code ? ` ${code}` : ""}${message ? `: ${message}` : ""}).${hint}`);
 }
 
-async function s3(h: Hosting, method: "PUT" | "DELETE" | "GET", url: URL, body?: Buffer, contentType?: string) {
-  const headers = signS3(h, method, url, contentType ? { "content-type": contentType } : {}, sha256(body ?? ""));
-  return fetch(url, { method, headers, body: body ? new Uint8Array(body) : undefined, signal: AbortSignal.timeout(method === "PUT" ? 10 * 60_000 : 30_000) });
+/** A request body: bytes in memory, or a file streamed from disk (its size and SHA-256 known beforehand). */
+type Body = { bytes: Buffer } | { file: string; size: number; sha256: string };
+
+async function s3(h: Hosting, method: "PUT" | "DELETE" | "GET", url: URL, body?: Body, contentType?: string) {
+  const extra: Record<string, string> = contentType ? { "content-type": contentType } : {};
+  const init: RequestInit & { duplex?: "half" } = { method, signal: AbortSignal.timeout(method === "PUT" ? 10 * 60_000 : 30_000) };
+  let hash = sha256("");
+  if (body && "file" in body) {
+    // Streamed, with its length up front: storage like R2 refuses chunked uploads, and the file never sits in memory.
+    extra["content-length"] = String(body.size);
+    hash = body.sha256;
+    init.body = Readable.toWeb(createReadStream(body.file)) as ReadableStream<Uint8Array>;
+    init.duplex = "half";
+  } else if (body) {
+    hash = sha256(body.bytes);
+    init.body = new Uint8Array(body.bytes);
+  }
+  return fetch(url, { ...init, headers: signS3(h, method, url, extra, hash) });
 }
 
 export async function putObject(h: Hosting, key: string, body: Buffer, contentType: string) {
-  const res = await s3(h, "PUT", objectUrl(h, key), body, contentType);
+  const res = await s3(h, "PUT", objectUrl(h, key), { bytes: body }, contentType);
+  if (!res.ok) throw await failure(res, "Uploading");
+}
+
+/** SHA-256 of a file, read as a stream (the signature covers the body; reading it twice beats holding a video in memory). */
+async function sha256File(file: string) {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(file), hash);
+  return hash.digest("hex");
+}
+
+/** Upload a file from disk, streamed. */
+export async function putFile(h: Hosting, key: string, file: string, contentType: string) {
+  const { size } = await stat(file);
+  const res = await s3(h, "PUT", objectUrl(h, key), { file, size, sha256: await sha256File(file) }, contentType);
   if (!res.ok) throw await failure(res, "Uploading");
 }
 
@@ -128,24 +161,64 @@ export async function deleteObject(h: Hosting, key: string) {
   if (!res.ok && res.status !== 404) throw await failure(res, "Deleting");
 }
 
-/** Files under PREFIX, with when they were uploaded (up to 1000, which is far more than this app keeps there). */
-export async function listObjects(h: Hosting): Promise<{ key: string; uploadedAt: Date }[]> {
-  const url = objectUrl(h);
-  url.searchParams.set("list-type", "2");
-  url.searchParams.set("prefix", PREFIX);
-  const res = await s3(h, "GET", url);
-  if (!res.ok) throw await failure(res, "Listing");
-  const xml = await res.text();
-  return [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map((m) => ({
-    key: (m[1].match(/<Key>([^<]+)<\/Key>/)?.[1] ?? "").replace(/&amp;/g, "&"),
-    uploadedAt: new Date(m[1].match(/<LastModified>([^<]+)<\/LastModified>/)?.[1] ?? 0),
-  }));
+/**
+ * Delete an upload the app no longer needs, logging (not throwing) when that fails: the hourly sweep removes it later.
+ * `who` names what it was for in the log, e.g. "video <id>".
+ */
+export async function deleteObjectQuietly(h: Hosting, key: string, who: string) {
+  try {
+    await deleteObject(h, key);
+  } catch (err) {
+    console.warn(`[posting] ${who}: couldn't delete ${key} from video hosting (${errorMessage(err)}); the sweep will remove it.`);
+  }
 }
 
-/** Upload a rendered video for one post. The name has a random part, so the link can't be guessed. */
+const unescapeXml = (s: string) =>
+  s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+
+/** Every file under PREFIX, with when it was uploaded. Storage answers 1,000 at a time; this follows every page. */
+export async function listObjects(h: Hosting): Promise<{ key: string; uploadedAt: Date }[]> {
+  const out: { key: string; uploadedAt: Date }[] = [];
+  let token: string | undefined;
+  do {
+    const url = objectUrl(h);
+    url.searchParams.set("list-type", "2");
+    url.searchParams.set("prefix", PREFIX);
+    if (token) url.searchParams.set("continuation-token", token);
+    const res = await s3(h, "GET", url);
+    if (!res.ok) throw await failure(res, "Listing");
+    const xml = await res.text();
+    for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g))
+      out.push({
+        key: unescapeXml(m[1].match(/<Key>([^<]+)<\/Key>/)?.[1] ?? ""),
+        uploadedAt: new Date(m[1].match(/<LastModified>([^<]+)<\/LastModified>/)?.[1] ?? 0),
+      });
+    const truncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/.test(xml);
+    const next = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1];
+    // A truncated page without a token would loop for ever: stop loudly instead of quietly missing files.
+    if (truncated && !next) throw new Error("Listing failed: storage said there was more but gave no continuation token.");
+    token = truncated ? unescapeXml(next!) : undefined;
+  } while (token);
+  return out;
+}
+
+/** Uploads are kept this long at most, in case one was never cleaned up (worker stopped, delete failed). */
+export const HOSTED_MAX_MS = 24 * 3600_000;
+
+/** Which listed files the hourly sweep deletes: the app's own (under PREFIX), over a day old, and not in `keep`. */
+export function uploadsToSweep(objects: { key: string; uploadedAt: Date }[], keep: Set<string>, now: Date) {
+  return objects.filter((o) => o.key.startsWith(PREFIX) && !keep.has(o.key) && now.getTime() - o.uploadedAt.getTime() >= HOSTED_MAX_MS).map((o) => o.key);
+}
+
+/** Upload a rendered video, streamed from disk. The name has a random part, so the link can't be guessed. */
 export async function uploadVideo(h: Hosting, videoId: string, file: string) {
   const key = `${PREFIX}${videoId}-${randomBytes(12).toString("base64url")}.mp4`;
-  await putObject(h, key, await readFile(file), "video/mp4");
+  await putFile(h, key, file, "video/mp4");
   return { key, url: publicLink(h, key) };
 }
 
@@ -159,7 +232,7 @@ export async function testHosting(h: Hosting): Promise<string | null> {
   try {
     await putObject(h, key, Buffer.from(text), "text/plain");
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
   try {
     const res = await fetch(publicLink(h, key), { signal: AbortSignal.timeout(15_000) }).catch(() => null);

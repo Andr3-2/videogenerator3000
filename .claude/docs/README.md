@@ -10,7 +10,8 @@ The spec and design decisions for the app, exported from the planning docs on 24
 | [04 Data model](04-data-model.md) | The 15 Postgres tables and how they link (code: `src/db/schema.ts`) |
 | [05 Buffer metrics](05-buffer-metrics.md) | What Buffer reports per platform, which shapes the dashboard |
 | [06 Bands](06-bands.md) | Several bands in one app: what each band has, what's shared, the picker, and how it's built |
-| [Build status](build-status.md) | Which build steps are done, and notes from building them |
+| [Build status](build-status.md) | Which build steps are done, how each part works, and what's next |
+| [Changelog](changelog.md) | Fixes and how things were tested, in the order they were made |
 | [Mockups](mockups/) | Source of the clickable screen mockups |
 
 ## Live versions

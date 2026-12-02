@@ -35,6 +35,7 @@ export async function GET(request: Request) {
       text: schema.posts.text,
       title: schema.posts.title,
       error: schema.posts.error,
+      retryAfter: schema.posts.retryAfter,
       publicUrl: schema.posts.publicUrl,
       videoId: schema.posts.videoId,
       videoIndex: schema.videos.index,

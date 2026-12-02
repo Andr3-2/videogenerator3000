@@ -5,6 +5,7 @@ import { latestMetrics, type SyncResult } from "@/lib/metrics";
 import type { PlatformId } from "@/lib/platforms";
 import { getBandSetting } from "@/lib/bands";
 import { currentBand } from "@/lib/current-band";
+import type { DashboardData, DashboardVideo } from "@/lib/dashboard-data";
 
 const DAY = 24 * 3600_000;
 /** Audience: views on YouTube and TikTok, reach on Instagram (what each platform reports through Buffer). */
@@ -77,21 +78,7 @@ export async function GET(request: Request) {
     ]),
   ) as Record<PlatformId, { posts: number; metrics: Record<(typeof keys)[number], number | null>; weeks: number[] }>;
   // Videos
-  type VideoRow = {
-    videoId: string | null;
-    title: string;
-    songTitle: string | null;
-    style: string | null;
-    postedAt: string;
-    syncing: boolean;
-    /** Per platform: the numbers of all this video's posts there, summed, and each post (a video can be posted twice). */
-    platforms: Partial<Record<PlatformId, { metrics: PostMetrics | null; posts: { metrics: PostMetrics | null; publicUrl: string | null; sentAt: string }[] }>>;
-    audience: number | null;
-    likes: number | null;
-    comments: number | null;
-    shares: number | null;
-  };
-  const videos = new Map<string, VideoRow>();
+  const videos = new Map<string, DashboardVideo>();
 
   for (const r of rows) {
     const m = metrics.get(r.id)?.metrics;
@@ -121,7 +108,7 @@ export async function GET(request: Request) {
         likes: null,
         comments: null,
         shares: null,
-      } satisfies VideoRow);
+      } satisfies DashboardVideo);
     if (r.sentAt!.toISOString() < v.postedAt) v.postedAt = r.sentAt!.toISOString();
     const on = (v.platforms[r.platform] ??= { metrics: null, posts: [] });
     on.posts.push({ metrics: m ?? null, publicUrl: r.publicUrl, sentAt: r.sentAt!.toISOString() });
@@ -151,5 +138,5 @@ export async function GET(request: Request) {
     },
     platforms,
     videos: [...videos.values()],
-  });
+  } satisfies DashboardData);
 }

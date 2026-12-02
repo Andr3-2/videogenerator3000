@@ -12,8 +12,9 @@ import { useRouter } from "next/navigation";
 import { CLIP_MAX_MS, DEFAULT_FRAMING } from "@/lib/clip-framing";
 import { MAX_SOURCE_MS, pieces } from "@/lib/cut-pieces";
 import { formatMs } from "@/lib/utils";
+import { useHover } from "@/lib/use-hover";
 import { FramingEditor, type Framing } from "./framing-editor";
-import { MoodPicker, type Mood } from "./mood-picker";
+import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
 import { TimeInput } from "@/components/time-input";
 
 type SearchResult = { results: StockVideo[]; sources: { pexels?: boolean; pixabay?: boolean; youtube?: boolean }; errors: string[] };
@@ -232,15 +233,12 @@ export function StockBrowser({ moods, initialQuery, onKept }: { moods: Mood[]; i
 }
 
 function StockCard({ video, kept, onOpen }: { video: StockVideo; kept: boolean; onOpen: () => void }) {
-  const [hover, setHover] = useState(false);
+  const { hover, props: hoverProps } = useHover();
   return (
     <button
       type="button"
       onClick={onOpen}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      onFocus={() => setHover(true)}
-      onBlur={() => setHover(false)}
+      {...hoverProps}
       aria-label={`${video.tags || "Stock clip"} by ${video.author} on ${SITE[video.source]}`}
       className="group relative block w-full overflow-hidden rounded-lg border bg-zinc-900 focus-visible:outline-2"
       style={{ aspectRatio: `${video.width} / ${video.height}` }}
@@ -277,8 +275,7 @@ function StockDialog({
   onClose: () => void;
   onKept: () => void;
 }) {
-  const [selected, setSelected] = useState<string[]>([]);
-  const [newNames, setNewNames] = useState<string[]>([]);
+  const { selected, newNames, picker } = useMoodChoice();
   const [framing, setFraming] = useState<Framing>(DEFAULT_FRAMING);
   const [songs, setSongs] = useState<SongOption[]>([]);
   const [songId, setSongId] = useState("");
@@ -486,16 +483,7 @@ function StockDialog({
               )}
             </div>
           )}
-          <MoodPicker
-            label="Moods (at least one)"
-            moods={moods}
-            selected={selected}
-            newNames={newNames}
-            onChange={(s, n) => {
-              setSelected(s);
-              setNewNames(n);
-            }}
-          />
+          <MoodPicker label="Moods (at least one)" moods={moods} {...picker} />
           {!alreadyKept && (
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">Framing</span>

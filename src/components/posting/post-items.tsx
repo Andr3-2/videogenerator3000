@@ -20,6 +20,8 @@ export type PostRow = {
   text: string | null;
   title: string | null;
   error: string | null;
+  /** When the worker tries again after a failed try (it backs off: 1, 5, 15, then every 30 min). */
+  retryAfter: string | null;
   publicUrl: string | null;
   videoId: string | null;
   videoIndex: number | null;
@@ -31,6 +33,13 @@ export type PostRow = {
 
 export const shortWhen = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** "at 14:35", or "on Wed 3 Dec, 14:35" when it isn't today. */
+const nextTryText = (iso: string) => {
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString()
+    ? `at ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
+    : `on ${shortWhen(iso)}`;
+};
 const STATUS: Record<PostRow["status"], string> = { scheduled: "Scheduled", sending: "Sending", sent: "Posted", failed: "Failed" };
 
 /** Small chips for a video's posts: platform colour and when (or how it went). */
@@ -218,7 +227,12 @@ export function PostItem({
           </Button>
         </form>
       )}
-      {post.error && post.status !== "sent" && <p className={cn("text-xs", post.status === "failed" ? "text-red-800" : "text-amber-800")}>{post.error}</p>}
+      {post.error && post.status !== "sent" && (
+        <p className={cn("text-xs", post.status === "failed" ? "text-red-800" : "text-amber-800")}>
+          {post.error}
+          {post.status === "scheduled" && post.retryAfter && ` Next try ${nextTryText(post.retryAfter)}.`}
+        </p>
+      )}
       {confirm && <p className="text-xs text-muted-foreground">Remove this post? The video stays; it just won&apos;t be posted here.</p>}
       {error && <p className="text-xs text-red-800">{error}</p>}
     </div>

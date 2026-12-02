@@ -25,7 +25,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
   await db
     .update(schema.posts)
     .set({
-      ...(p.scheduledAt && { scheduledAt: new Date(p.scheduledAt), status: "scheduled", error: null, bufferPostId: null }),
+      ...(p.scheduledAt && { scheduledAt: new Date(p.scheduledAt), status: "scheduled", error: null, bufferPostId: null, tries: 0, retryAfter: null }),
       ...(p.text !== undefined && { text: p.text }),
       ...(p.title !== undefined && { title: p.title }),
     })

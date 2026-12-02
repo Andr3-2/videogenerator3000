@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft, CircleStop, Download, Layers, MoreHorizontal,
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PlatformOverlay } from "@/components/captions/platform-overlay";
+import { OverlayControls, PlatformOverlay } from "@/components/captions/platform-overlay";
 import { Toggle } from "@/components/captions/controls";
 import { PostDialog } from "@/components/posting/post-dialog";
 import { PostChips, type PostRow } from "@/components/posting/post-items";
@@ -13,7 +13,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
-import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
+import type { PlatformId } from "@/lib/platforms";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -247,23 +247,7 @@ export function BatchView({ id }: { id: string }) {
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <div role="group" aria-label="Preview as" className="inline-flex rounded-md border bg-card p-0.5">
-          {[null, ...PLATFORM_IDS].map((p) => (
-            <button
-              key={p ?? "none"}
-              type="button"
-              aria-pressed={platform === p}
-              onClick={() => setPlatform(p)}
-              className={cn(
-                "min-h-8 rounded px-2.5 text-xs font-medium",
-                platform === p ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-              )}
-            >
-              {p ? PLATFORMS[p].name : "No overlay"}
-            </button>
-          ))}
-        </div>
-        <Toggle label="Safe zones" checked={zones} onChange={setZones} />
+        <OverlayControls platform={platform} onPlatform={setPlatform} zones={zones} onZones={setZones} />
         <Toggle label={`Starred only (${starred.length})`} checked={starredOnly} onChange={setStarredOnly} />
         <span className="ml-auto text-muted-foreground">Hover a video to play it. Star the ones worth posting.</span>
       </div>

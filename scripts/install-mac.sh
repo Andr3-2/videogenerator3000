@@ -7,6 +7,12 @@ set -euo pipefail
 
 REPO="Andr3-2/videogenerator3000"
 BRANCH="${VG_BRANCH:-main}"
+# Careful when changing VG_DIR: docker-compose.yml fixes the Docker Compose project name (`name: vg3000`), so the
+# project, its containers and its data volumes (database, Redis, media) don't depend on the folder. A new folder keeps
+# the same songs and videos, but gets a fresh .env (keys copied from .env.example, so add yours again) and its own
+# watch/ folder, and starting it replaces the containers of an install in another folder (they can't run side by side).
+# If `name:` is ever removed from docker-compose.yml, the project is named after the folder instead, and a new folder
+# then starts with empty data.
 DIR="${VG_DIR:-$HOME/vg3000}"
 COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.cpu.yml)
 

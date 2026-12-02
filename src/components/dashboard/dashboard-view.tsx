@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
 import type { PostMetrics } from "@/db/schema";
+import type { DashboardData, DashboardVideo } from "@/lib/dashboard-data";
 import type { PlatformId } from "@/lib/platforms";
 import { PLATFORM_COLOR } from "@/lib/posting";
 import { cn } from "@/lib/utils";
@@ -16,42 +17,6 @@ import { cn } from "@/lib/utils";
 type Period = "7" | "30" | "all";
 type Sort = "audience" | "likes" | "recent";
 type MetricKey = keyof PostMetrics;
-type Data = {
-  lastSync: {
-    at: string;
-    posts: number;
-    withNumbers: number;
-    waiting?: number;
-    refreshedAt?: string | null;
-    error?: string;
-    types: Record<string, string[]>;
-  } | null;
-  totals: {
-    audience: number | null;
-    likes: number | null;
-    comments: number | null;
-    shares: number | null;
-    audienceBy: Record<PlatformId, number | null>;
-    videos: number;
-    posts: number;
-    platformsUsed: number;
-  };
-  platforms: Record<PlatformId, { posts: number; metrics: Record<MetricKey, number | null>; weeks: number[] }>;
-  videos: {
-    videoId: string | null;
-    title: string;
-    songTitle: string | null;
-    style: string | null;
-    postedAt: string;
-    syncing: boolean;
-    platforms: Partial<Record<PlatformId, { metrics: PostMetrics | null; posts: { metrics: PostMetrics | null; publicUrl: string | null; sentAt: string }[] }>>;
-    audience: number | null;
-    likes: number | null;
-    comments: number | null;
-    shares: number | null;
-  }[];
-};
-
 /** "—" when there's no number (not posted there, or not reported yet); 12.8k above 10,000. */
 const fmt = (n: number | null | undefined) => (n == null ? "—" : n >= 10_000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString("en-US"));
 
@@ -129,7 +94,7 @@ const NAME: Record<PlatformId, string> = { instagram: "Instagram Reels", tiktok:
 export function DashboardView() {
   const [period, setPeriod] = useState<Period>("30");
   const [sort, setSort] = useState<Sort>("audience");
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [tick, setTick] = useState(0);
@@ -497,7 +462,6 @@ function CountUp({ value }: { value: number | null }) {
   return <>{fmt(value == null ? null : shown)}</>;
 }
 
-type VideoRow = Data["videos"][number];
 type Pick = { name: string; avg: number; posts: number } | null;
 
 /** The group with the best average audience per post, among groups with at least 2 posts that have numbers. */
@@ -522,7 +486,7 @@ const SLOTS = [
  * What works best in this period, by average audience per post: the song, the caption style, and the time of day
  * (your local time) and weekday posts went out. Shown once at least 3 posts have numbers.
  */
-function Insights({ videos }: { videos: VideoRow[] }) {
+function Insights({ videos }: { videos: DashboardVideo[] }) {
   const songs = new Map<string, number[]>();
   const styles = new Map<string, number[]>();
   const slots = new Map<string, number[]>();
@@ -530,7 +494,7 @@ function Insights({ videos }: { videos: VideoRow[] }) {
   let counted = 0;
   const push = (m: Map<string, number[]>, k: string | null, v: number) => k && m.set(k, [...(m.get(k) ?? []), v]);
   for (const v of videos) {
-    for (const [p, on] of Object.entries(v.platforms) as [PlatformId, NonNullable<VideoRow["platforms"][PlatformId]>][]) {
+    for (const [p, on] of Object.entries(v.platforms) as [PlatformId, NonNullable<DashboardVideo["platforms"][PlatformId]>][]) {
       for (const post of on.posts) {
         const m = post.metrics;
         const a = p === "instagram" ? m?.reach : (m?.views ?? m?.reach);

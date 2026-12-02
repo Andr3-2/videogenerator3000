@@ -19,7 +19,8 @@ import { TrimEditor, type Trim } from "./trim-editor";
 import { ClipPreview } from "./clip-preview";
 import { Segmented } from "@/components/captions/controls";
 import { trimOf } from "@/lib/clip-framing";
-import { MoodPicker, type Mood } from "./mood-picker";
+import { useHover } from "@/lib/use-hover";
+import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
 
 export type Clip = {
   id: string;
@@ -157,30 +158,18 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
         </ul>
       )}
 
-      {open && (
-        <ClipDialog
-          key={open.id}
-          clip={open}
-          moods={moods}
-          onClose={() => setOpen(null)}
-          onSaved={() => {
-            setOpen(null);
-            load();
-            reloadMoods();
-            setStamp(Date.now());
-          }}
-          onCut={() => router.push(`/library/${open.id}`)}
-          nav={neighbours(
-            shown.filter((c) => !c.isSource),
-            open,
-            setOpen,
-            () => {
-              load();
-              reloadMoods();
-            },
-          )}
-        />
-      )}
+      <OpenClipDialog
+        open={open}
+        setOpen={setOpen}
+        clips={shown.filter((c) => !c.isSource)}
+        moods={moods}
+        onChanged={() => {
+          load();
+          reloadMoods();
+        }}
+        onSaved={() => setStamp(Date.now())}
+        onCut={() => open && router.push(`/library/${open.id}`)}
+      />
       {uploadFiles && (
         <UploadDialog
           files={uploadFiles}
@@ -227,7 +216,7 @@ export function ClipCard({
   onOpen: () => void;
   onRetry: () => void;
 }) {
-  const [hover, setHover] = useState(false);
+  const { hover, props: hoverProps } = useHover();
   const ready = clip.status === "done";
   const source = clip.isSource;
   return (
@@ -243,10 +232,7 @@ export function ClipCard({
         <button
           type="button"
           onClick={onOpen}
-          onMouseEnter={() => setHover(true)}
-          onMouseLeave={() => setHover(false)}
-          onFocus={() => setHover(true)}
-          onBlur={() => setHover(false)}
+          {...hoverProps}
           aria-label={`${source ? "Open source" : "Open clip"} ${clip.name ?? ""}`}
           className="relative block aspect-[9/16] w-full overflow-hidden rounded-lg border bg-zinc-900 text-left focus-visible:outline-2"
         >
@@ -315,7 +301,7 @@ export function ClipCard({
 }
 
 /** Previous / next for the clip dialog, within the clips listed behind it (in the order shown). */
-export function neighbours(list: Clip[], open: Clip, setOpen: (c: Clip) => void, onChanged: () => void) {
+function neighbours(list: Clip[], open: Clip, setOpen: (c: Clip) => void, onChanged: () => void) {
   const i = list.findIndex((c) => c.id === open.id);
   if (i < 0) return undefined;
   return {
@@ -327,7 +313,47 @@ export function neighbours(list: Clip[], open: Clip, setOpen: (c: Clip) => void,
   };
 }
 
-export function ClipDialog({
+/**
+ * The clip dialog for the clip that's open in a list (Library, a source's page): closes, reloads after saving
+ * (`onChanged`, then `onSaved`), and steps through `clips` with previous / next.
+ */
+export function OpenClipDialog({
+  open,
+  setOpen,
+  clips,
+  moods,
+  onChanged,
+  onSaved,
+  onCut,
+}: {
+  open: Clip | null;
+  setOpen: (c: Clip | null) => void;
+  clips: Clip[];
+  moods: Mood[];
+  /** The clips or moods may have changed: reload them. */
+  onChanged: () => void;
+  onSaved?: () => void;
+  onCut?: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <ClipDialog
+      key={open.id}
+      clip={open}
+      moods={moods}
+      onClose={() => setOpen(null)}
+      onSaved={() => {
+        setOpen(null);
+        onChanged();
+        onSaved?.();
+      }}
+      onCut={onCut}
+      nav={neighbours(clips, open, setOpen, onChanged)}
+    />
+  );
+}
+
+function ClipDialog({
   clip,
   moods,
   onClose,
@@ -347,8 +373,7 @@ export function ClipDialog({
    */
   nav?: { prev?: () => void; next?: () => void; position: number; total: number; onChanged: () => void };
 }) {
-  const [selected, setSelected] = useState(clip.moodIds);
-  const [newNames, setNewNames] = useState<string[]>([]);
+  const { selected, newNames, picker } = useMoodChoice(clip.moodIds);
   const [framing, setFraming] = useState<Framing>({ fit: clip.fit, cropX: clip.cropX, cropY: clip.cropY, zoom: clip.zoom });
   const initialTrim = trimOf(clip);
   const [trim, setTrim] = useState<Trim>({ start: initialTrim.start, end: initialTrim.end });
@@ -524,15 +549,7 @@ export function ClipDialog({
             />
           )}
           {tab === "moods" || !editable ? (
-            <MoodPicker
-              moods={moods}
-              selected={selected}
-              newNames={newNames}
-              onChange={(s, n) => {
-                setSelected(s);
-                setNewNames(n);
-              }}
-            />
+            <MoodPicker moods={moods} {...picker} />
           ) : tab === "trim" ? (
             <TrimEditor clipId={clip.id} lengthMs={initialTrim.length} value={trim} onChange={setTrim} />
           ) : (
@@ -596,8 +613,7 @@ export function ClipDialog({
 }
 
 function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods: Mood[]; onClose: () => void; onDone: () => void }) {
-  const [selected, setSelected] = useState<string[]>([]);
-  const [newNames, setNewNames] = useState<string[]>([]);
+  const { selected, newNames, picker } = useMoodChoice();
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const total = files.reduce((n, f) => n + f.size, 0);
@@ -638,16 +654,7 @@ function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods:
           </li>
         ))}
       </ul>
-      <MoodPicker
-        label="Moods for these videos and the clips cut from them (you can change them later)"
-        moods={moods}
-        selected={selected}
-        newNames={newNames}
-        onChange={(s, n) => {
-          setSelected(s);
-          setNewNames(n);
-        }}
-      />
+      <MoodPicker label="Moods for these videos and the clips cut from them (you can change them later)" moods={moods} {...picker} />
       {progress !== null && (
         <Progress value={progress * 100}>
           <ProgressLabel className="font-normal text-muted-foreground">Uploading {(total / 1024 / 1024).toFixed(0)} MB…</ProgressLabel>

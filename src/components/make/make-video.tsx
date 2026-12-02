@@ -1,6 +1,5 @@
 "use client";
 
-import { Thumbnail } from "@remotion/player";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Clapperboard, Layers, Pencil, Save, Shuffle, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,13 +14,13 @@ import { withDefaults, type CaptionSettings } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { PLATFORMS } from "@/lib/platforms";
 import { cn, formatMs } from "@/lib/utils";
-import { CaptionVideo } from "@/remotion/caption-video";
-import { FRAME, sampleWords } from "@/remotion/timeline";
+import { sampleWords } from "@/remotion/timeline";
 import type { ClipCut, Pacing } from "@/lib/cut-plan";
 import { BATCH_SIZES, type BatchSize } from "@/lib/batch";
 import { WaveformCutter, type LineMark, type Range } from "./waveform-cutter";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
+import { StyleThumbnail } from "@/components/captions/style-thumbnail";
 
 type SongWord = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean };
 type Part = { id: string; name: string; startMs: number; endMs: number };
@@ -722,16 +721,7 @@ export function MakeVideo({ songId }: { songId: string }) {
                         </span>
                       )}
                       <div className="overflow-hidden rounded-md bg-black">
-                        <Thumbnail
-                          component={CaptionVideo}
-                          inputProps={{ words: sample, style: s.settings, font: fontOf(s), audioSrc: null, audioStartMs: 0, background: "dark" }}
-                          compositionWidth={FRAME.width}
-                          compositionHeight={FRAME.height}
-                          frameToDisplay={72}
-                          durationInFrames={300}
-                          fps={FRAME.fps}
-                          style={{ width: "100%", aspectRatio: "9 / 16" }}
-                        />
+                        <StyleThumbnail words={sample} style={s.settings} font={fontOf(s)} />
                       </div>
                       <span className="px-1 text-sm font-medium">{s.name}</span>
                     </button>

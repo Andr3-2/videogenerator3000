@@ -11,7 +11,7 @@ import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress
 import { Spinner } from "@/components/ui/spinner";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { formatMs } from "@/lib/utils";
-import { busy, ClipCard, ClipDialog, neighbours, type Clip } from "./clip-library";
+import { busy, ClipCard, OpenClipDialog, type Clip } from "./clip-library";
 import { CutClip } from "./cut-clip";
 import { MoodPicker, type Mood } from "./mood-picker";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -172,24 +172,17 @@ export function SourceView({ id }: { id: string }) {
         </ul>
       )}
 
-      {open && (
-        <ClipDialog
-          key={open.id}
-          clip={open}
-          moods={moods}
-          onClose={() => setOpen(null)}
-          onSaved={() => {
-            setOpen(null);
-            load();
-            loadMoods();
-            setStamp(Date.now());
-          }}
-          nav={neighbours(source.clips, open, setOpen, () => {
-            load();
-            loadMoods();
-          })}
-        />
-      )}
+      <OpenClipDialog
+        open={open}
+        setOpen={setOpen}
+        clips={source.clips}
+        moods={moods}
+        onChanged={() => {
+          load();
+          loadMoods();
+        }}
+        onSaved={() => setStamp(Date.now())}
+      />
       {cutting && (
         <Dialog open onClose={() => setCutting(false)} title="Cut more clips" className="w-[min(46rem,calc(100vw-2rem))]">
           <CutClip

@@ -17,3 +17,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isUuid(value: string) {
   return UUID.test(value);
 }
+
+/** An error's message, for logs and notes (anything thrown, not only Errors). */
+export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));

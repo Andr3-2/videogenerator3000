@@ -3,14 +3,14 @@
 import { Player, type PlayerRef } from "@remotion/player";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CaptionFont, CaptionSettings } from "@/lib/caption-settings";
-import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
+import type { PlatformId } from "@/lib/platforms";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn } from "@/lib/utils";
 import { CaptionVideo, type ClipShot } from "@/remotion/caption-video";
 import { FRAME, sampleWords, type CaptionWord } from "@/remotion/timeline";
 import { PlayerSurface } from "@/components/player-surface";
 import { Toggle } from "./controls";
-import { PlatformOverlay } from "./platform-overlay";
+import { OverlayControls, PlatformOverlay } from "./platform-overlay";
 
 export type PreviewSource = { words: CaptionWord[]; audioSrc: string | null; audioStartMs: number; durationMs: number; clips?: ClipShot[] };
 
@@ -63,23 +63,7 @@ export function CaptionPreview({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <div role="group" aria-label="Preview as" className="inline-flex rounded-md border bg-card p-0.5">
-          {[null, ...PLATFORM_IDS].map((p) => (
-            <button
-              key={p ?? "none"}
-              type="button"
-              aria-pressed={platform === p}
-              onClick={() => setPlatform(p)}
-              className={cn(
-                "min-h-8 rounded px-2.5 text-xs font-medium",
-                platform === p ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-              )}
-            >
-              {p ? PLATFORMS[p].name : "No overlay"}
-            </button>
-          ))}
-        </div>
-        <Toggle label="Safe zones" checked={zones} onChange={setZones} />
+        <OverlayControls platform={platform} onPlatform={setPlatform} zones={zones} onZones={setZones} />
         <Toggle label="Light background" checked={background === "light"} onChange={(v) => setBackground(v ? "light" : "dark")} />
       </div>
       <PlayerSurface

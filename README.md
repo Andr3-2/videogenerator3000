@@ -93,7 +93,7 @@ This needs Docker Compose 2.24 or newer (`docker compose version`). It uses at m
 ## Tests
 
 ```
-npm test                          # app: scheduling, video hosting (S3 signing, upload/test/delete against a stand-in)
+npm test                          # app: scheduling, post retries, handing posts to Buffer, video hosting (against a stand-in), timing edits, bulk dates
 python -m pytest analyzer/tests   # analyzer: lyric timing with a stand-in aligner, replay of recorded analyses
 ```
 

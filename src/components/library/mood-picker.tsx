@@ -7,6 +7,20 @@ import { cn } from "@/lib/utils";
 export type Mood = { id: string; name: string; isDefault?: boolean; clips?: number };
 
 /**
+ * What's chosen in a MoodPicker: existing moods by id (`selected`), new ones by name (`newNames`). Spread `picker` into
+ * the MoodPicker: `<MoodPicker moods={moods} {...choice.picker} />`.
+ */
+export function useMoodChoice(initial: string[] = []) {
+  const [selected, setSelected] = useState(initial);
+  const [newNames, setNewNames] = useState<string[]>([]);
+  const onChange = (s: string[], n: string[]) => {
+    setSelected(s);
+    setNewNames(n);
+  };
+  return { selected, newNames, picker: { selected, newNames, onChange } };
+}
+
+/**
  * Choose moods: tap existing ones, or type to filter and press Enter to add a new one.
  * New moods are returned by name in `newNames` and created when the clip is saved.
  */

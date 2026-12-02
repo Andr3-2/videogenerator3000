@@ -16,7 +16,9 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
-import { PLATFORMS, type PlatformId } from "@/lib/platforms";
+import { Toggle } from "@/components/captions/controls";
+import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
+import { cn } from "@/lib/utils";
 
 // Position helpers in video pixels (1080 × 1920) → percentages of the preview.
 const px = (x: number) => `${(x / 1080) * 100}%`;
@@ -167,5 +169,43 @@ export function PlatformOverlay({ platform, zones }: { platform: PlatformId | nu
         {platform === "youtube" && <YouTube />}
       </div>
     </div>
+  );
+}
+
+/**
+ * The controls above every preview that has the overlay: which app to show it as (or none), and the safe zones.
+ * Rendered as siblings, so they sit in the caller's own row next to any controls of its own.
+ */
+export function OverlayControls({
+  platform,
+  onPlatform,
+  zones,
+  onZones,
+}: {
+  platform: PlatformId | null;
+  onPlatform: (p: PlatformId | null) => void;
+  zones: boolean;
+  onZones: (v: boolean) => void;
+}) {
+  return (
+    <>
+      <div role="group" aria-label="Preview as" className="inline-flex rounded-md border bg-card p-0.5">
+        {[null, ...PLATFORM_IDS].map((p) => (
+          <button
+            key={p ?? "none"}
+            type="button"
+            aria-pressed={platform === p}
+            onClick={() => onPlatform(p)}
+            className={cn(
+              "min-h-8 rounded px-2.5 text-xs font-medium",
+              platform === p ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
+            )}
+          >
+            {p ? PLATFORMS[p].name : "No overlay"}
+          </button>
+        ))}
+      </div>
+      <Toggle label="Safe zones" checked={zones} onChange={onZones} />
+    </>
   );
 }

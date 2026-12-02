@@ -16,7 +16,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Segmented } from "@/components/captions/controls";
 import { isTypingTarget } from "@/components/shell/events";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { cssVar } from "@/lib/theme";
+import {
+  type DragMode,
+  dragWord,
+  endTap,
+  lineDrag,
+  linePositions,
+  placeLine as placeLineAt,
+  shiftLines,
+  snapLine as snapLineTo,
+  tapLastEnd,
+  tapTime,
+  tapWord,
+  type TimedWord,
+} from "@/lib/timing-ops";
 import { cn, formatMs } from "@/lib/utils";
 
 // The timing editor on the song page (.claude/docs/build-status.md, "Timing editor").
@@ -34,17 +48,36 @@ import { cn, formatMs } from "@/lib/utils";
 //   Arrow keys nudge the selected word (10 ms, Shift 100 ms).
 // - Re-align this line: the analyzer re-times the line within the stretch shown on the timeline.
 // Nothing is saved until Save; Undo (or Ctrl+Z) steps back.
+// The edits themselves are pure functions in src/lib/timing-ops.ts; this file holds the view, playhead, focus and wiring.
 
-export type TimedWord = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; guessed: boolean };
+export type { TimedWord };
 type Realign = { lineIndex: number; status: "queued" | "running" | "done" | "failed"; error?: string } | null;
 type View = { from: number; to: number };
 
-const MIN_WORD = 40; // ms
-const TAP_LAG = 80; // ms of real time people tap late, taken off each tap
 const MIN_SPAN = 1500;
+const UNDO_STEPS = 50;
 
-/** The line being fixed, per song: the editor starts fresh after Save or a re-align, but stays on that line. */
-const lastLine = new Map<string, number>();
+/**
+ * The line being fixed, per song, kept for the browser tab: the editor starts fresh after Save or a re-align (and
+ * after a reload), but stays on that line. sessionStorage can be unavailable (private mode, blocked storage): then
+ * it's simply not remembered.
+ */
+const lastLineKey = (songId: string) => `vg3000:timing-line:${songId}`;
+function rememberedLine(songId: string): number | undefined {
+  try {
+    const v = sessionStorage.getItem(lastLineKey(songId));
+    return v === null ? undefined : Number(v);
+  } catch {
+    return undefined;
+  }
+}
+function rememberLine(songId: string, line: number) {
+  try {
+    sessionStorage.setItem(lastLineKey(songId), String(line));
+  } catch {
+    // Not remembered; nothing else depends on it.
+  }
+}
 
 /** Seek or set the speed of the page's player (helpers, so the editor never writes to a value it was given). */
 const seek = (el: HTMLMediaElement, ms: number) => {
@@ -125,15 +158,15 @@ export function TimingEditor({
   const [draft, setDraft] = useState<TimedWord[]>(words);
   const [checked, setChecked] = useState<number[]>([]);
   const [history, setHistory] = useState<{ draft: TimedWord[]; checked: number[] }[]>([]);
-  const remembered = lastLine.get(songId);
-  const firstGuess =
-    remembered !== undefined && words.some((w) => w.lineIndex === remembered)
+  const [line, setLine] = useState(() => {
+    const remembered = rememberedLine(songId);
+    return remembered !== undefined && words.some((w) => w.lineIndex === remembered)
       ? remembered
       : (words.find((w) => w.guessed)?.lineIndex ?? words[0]?.lineIndex ?? 0);
-  const [line, setLine] = useState(firstGuess);
+  });
   const [view, setView] = useState<View>(() =>
     lineView(
-      words.filter((w) => w.lineIndex === firstGuess),
+      words.filter((w) => w.lineIndex === line),
       lengthMs,
     ),
   );
@@ -145,11 +178,11 @@ export function TimingEditor({
   const [playing, setPlaying] = useState(false);
   const [tap, setTap] = useState<{ next: number; snapshot: TimedWord[] } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
-  // Bumped when a line is picked in the list, so its bar on the timeline takes the keyboard (←/→, Shift, Ctrl).
-  const [barFocus, setBarFocus] = useState(0);
   const [saving, setSaving] = useState(false);
   const peaks = useVocalPeaks(songId);
   const track = useRef<HTMLDivElement>(null);
+  // The selected line's bar: focused when a line is picked in the list, so it takes the keyboard (←/→, Shift, Ctrl).
+  const lineBar = useRef<LineBarHandle>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stopAt = useRef<number | null>(null);
   const latest = useRef({ draft, tap, line, view, follow, rate });
@@ -166,9 +199,13 @@ export function TimingEditor({
   const span = view.to - view.from;
   const busyRealign = realign && (realign.status === "queued" || realign.status === "running");
 
+  /** Record the state for Undo (the last 50 steps are kept); `d` when it's newer than this render's draft. */
+  function pushUndo(d = draft) {
+    setHistory((h) => [...h.slice(-(UNDO_STEPS - 1)), { draft: d, checked }]);
+  }
   /** Record the current state for Undo, then apply a change. */
   function commit(next: TimedWord[], nextChecked = checked) {
-    setHistory((h) => [...h.slice(-49), { draft, checked }]);
+    pushUndo();
     setDraft(next);
     setChecked(nextChecked);
   }
@@ -181,8 +218,8 @@ export function TimingEditor({
   }
 
   function selectLine(l: number, focusBar = false) {
-    lastLine.set(songId, l);
-    if (focusBar) setBarFocus((n) => n + 1);
+    rememberLine(songId, l);
+    if (focusBar) lineBar.current?.focus();
     setLine(l);
     setSelected(null);
     setView(
@@ -315,7 +352,7 @@ export function TimingEditor({
     const el = audio.current;
     if (!el || !lineWords.length) return;
     setTap({ next: 0, snapshot: draft });
-    setHistory((h) => [...h.slice(-49), { draft, checked }]);
+    pushUndo();
     stopAt.current = null;
     seek(el, view.from);
     el.play().catch(() => undefined);
@@ -324,63 +361,19 @@ export function TimingEditor({
     const el = audio.current;
     const { tap: tp, draft: d, line: l } = latest.current;
     if (!el || !tp) return;
-    const at = Math.round(el.currentTime * 1000 - TAP_LAG * el.playbackRate);
-    const positions = d.map((w, i) => (w.lineIndex === l ? i : -1)).filter((i) => i >= 0);
-    const next = [...d];
-    if (tp.next < positions.length) {
-      const i = positions[tp.next];
-      // The word before (in this line, or the previous line's last word) must start earlier: it's shortened to make room.
-      const before = i > 0 ? next[i - 1] : null;
-      const start = Math.max(at, before ? before.startMs + MIN_WORD + 20 : 0);
-      if (before && before.endMs > start - 20 && (tp.next === 0 || before.lineIndex !== l)) {
-        next[i - 1] = { ...before, endMs: Math.max(before.startMs + MIN_WORD, start - 20) };
-      }
-      const length = next[i].endMs - next[i].startMs;
-      next[i] = { ...next[i], startMs: start, endMs: start + length, guessed: false };
-      if (tp.next > 0) {
-        const p = positions[tp.next - 1];
-        next[p] = { ...next[p], endMs: Math.max(next[p].startMs + MIN_WORD, start - 20) };
-      }
-      setDraft(next);
+    const at = tapTime(el.currentTime * 1000, el.playbackRate);
+    if (tp.next < linePositions(d, l).length) {
+      setDraft(tapWord(d, l, tp.next, at));
       setTap({ ...tp, next: tp.next + 1 });
     } else {
       // The extra tap: where the last word ends.
-      const p = positions[positions.length - 1];
-      next[p] = { ...next[p], endMs: Math.max(next[p].startMs + MIN_WORD, at) };
-      setDraft(next);
-      endTap(next);
+      finishTap(tapLastEnd(d, l, at));
     }
   }
-  function finishTap() {
-    endTap(latest.current.draft);
-  }
-  /**
-   * Stop tapping: words not tapped keep their length and are pushed after the last tapped one, in order, and the line
-   * doesn't run into the next line (its words are squeezed to fit before it if needed).
-   */
-  function endTap(d: TimedWord[]) {
-    const el = audio.current;
-    el?.pause();
-    const l = latest.current.line;
-    const positions = d.map((w, i) => (w.lineIndex === l ? i : -1)).filter((i) => i >= 0);
-    const next = [...d];
-    for (let k = 1; k < positions.length; k++) {
-      const prev = next[positions[k - 1]];
-      const cur = next[positions[k]];
-      if (cur.startMs < prev.endMs) {
-        const length = cur.endMs - cur.startMs;
-        next[positions[k]] = { ...cur, startMs: prev.endMs, endMs: prev.endMs + length };
-      }
-    }
-    const lastPos = positions[positions.length - 1];
-    const limit = lastPos < next.length - 1 ? next[lastPos + 1].startMs : lengthMs;
-    for (let k = positions.length - 1; k >= 0; k--) {
-      const i = positions[k];
-      const cap = k === positions.length - 1 ? limit : next[positions[k + 1]].startMs;
-      if (next[i].endMs > cap) next[i] = { ...next[i], endMs: Math.max(cap, next[i].startMs + MIN_WORD) };
-      if (next[i].endMs > cap) next[i] = { ...next[i], startMs: cap - MIN_WORD, endMs: cap };
-    }
-    setDraft(next);
+  /** Stop tapping (see endTap in timing-ops). */
+  function finishTap(d = latest.current.draft) {
+    audio.current?.pause();
+    setDraft(endTap(d, latest.current.line, lengthMs));
     setTap(null);
   }
   function cancelTap() {
@@ -417,63 +410,11 @@ export function TimingEditor({
     return () => window.removeEventListener("keydown", onKey, { capture: true });
   });
 
-  // ---------- Dragging and nudging ----------
-  function bounds(d: TimedWord[], i: number) {
-    return { prevEnd: i > 0 ? d[i - 1].endMs : 0, nextStart: i < d.length - 1 ? d[i + 1].startMs : lengthMs };
-  }
-  /**
-   * Move a whole line by `delta` ms; with `follow`, every line after it too. A line it runs into is pushed along (later
-   * lines later, earlier lines earlier), so lines never overlap and a line can be moved past where its neighbours were.
-   */
-  function shiftLines(base: TimedWord[], l: number, delta: number, withFollowing: boolean) {
-    const order = [...new Set(base.map((w) => w.lineIndex))];
-    const span = new Map<number, [number, number]>(); // line -> [first, last] index (a line's words are together)
-    base.forEach((w, k) => {
-      const r = span.get(w.lineIndex);
-      span.set(w.lineIndex, r ? [r[0], k] : [k, k]);
-    });
-    const k = order.indexOf(l);
-    if (k < 0) return base;
-    const moved = withFollowing ? order.slice(k) : [l];
-    const first = base[span.get(moved[0])![0]];
-    const last = base[span.get(moved[moved.length - 1])![1]];
-    const shift = Math.round(Math.min(Math.max(delta, -first.startMs), lengthMs - last.endMs));
-    const d = [...base];
-    const move = (line: number, by: number, mark: boolean) => {
-      const [a, b] = span.get(line)!;
-      for (let i = a; i <= b; i++) d[i] = { ...d[i], startMs: d[i].startMs + by, endMs: d[i].endMs + by, ...(mark ? { guessed: false } : {}) };
-    };
-    for (const m of moved) move(m, shift, m === l);
-    const GAP = 20;
-    // Later lines this one now runs into: pushed later.
-    for (let j = k + 1; j < order.length; j++) {
-      const prevEnd = d[span.get(order[j - 1])![1]].endMs;
-      const start = d[span.get(order[j])![0]].startMs;
-      if (start >= prevEnd + GAP) break;
-      move(order[j], Math.min(prevEnd + GAP - start, lengthMs - d[span.get(order[j])![1]].endMs), false);
-    }
-    // Earlier lines it now runs into: pushed earlier (not before 0).
-    for (let j = k - 1; j >= 0; j--) {
-      const nextStart = d[span.get(order[j + 1])![0]].startMs;
-      const end = d[span.get(order[j])![1]].endMs;
-      if (end <= nextStart - GAP) break;
-      move(order[j], -Math.min(end - (nextStart - GAP), d[span.get(order[j])![0]].startMs), false);
-    }
-    return d;
-  }
-
+  // ---------- Placing and snapping lines ----------
   /** Move the selected line next to a neighbour: right after the previous line (-1) or right before the next one (1). */
   function snapLine(side: -1 | 1) {
-    const pos = draft.map((w, k) => (w.lineIndex === line ? k : -1)).filter((k) => k >= 0);
-    if (!pos.length) return;
-    const first = pos[0];
-    const last = pos[pos.length - 1];
-    if (side === -1) {
-      const target = first > 0 ? draft[first - 1].endMs + 100 : 0;
-      commit(shiftLines(draft, line, target - draft[first].startMs, follow));
-    } else if (last < draft.length - 1) {
-      commit(shiftLines(draft, line, draft[last + 1].startMs - 100 - draft[last].endMs, false));
-    }
+    const next = snapLineTo(draft, line, side, follow, lengthMs);
+    if (next) commit(next);
   }
 
   /**
@@ -483,69 +424,16 @@ export function TimingEditor({
   function placeLine() {
     const el = audio.current;
     const { draft: d, line: l, follow: f } = latest.current;
-    const words = d.filter((w) => w.lineIndex === l);
-    if (!el || !words.length) return;
-    const at = Math.max(Math.round(el.currentTime * 1000 - TAP_LAG * el.playbackRate), 0);
-    setHistory((h) => [...h.slice(-49), { draft: d, checked }]);
-    setDraft(shiftLines(d, l, at - words[0].startMs, f));
-    const order = [...new Set(d.map((w) => w.lineIndex))];
-    const next = order[order.indexOf(l) + 1];
-    if (next !== undefined) {
-      lastLine.set(songId, next);
-      setLine(next);
+    if (!el) return;
+    const placed = placeLineAt(d, l, tapTime(el.currentTime * 1000, el.playbackRate), f, lengthMs);
+    if (!placed) return;
+    pushUndo(d);
+    setDraft(placed.words);
+    if (placed.nextLine !== undefined) {
+      rememberLine(songId, placed.nextLine);
+      setLine(placed.nextLine);
       setSelected(null);
     }
-  }
-
-  /**
-   * Change a whole line: "move" shifts every word; "start" / "end" stretch or squeeze the line from that end, scaling
-   * the words' times and gaps. It stays between the previous line's last word and the next line's first.
-   */
-  function lineDrag(base: TimedWord[], l: number, mode: "move" | "start" | "end", dms: number) {
-    const pos = base.map((w, k) => (w.lineIndex === l ? k : -1)).filter((k) => k >= 0);
-    if (!pos.length) return base;
-    const first = pos[0];
-    const last = pos[pos.length - 1];
-    const s0 = base[first].startMs;
-    const e0 = base[last].endMs;
-    const prevEnd = first > 0 ? base[first - 1].endMs : 0;
-    const nextStart = last < base.length - 1 ? base[last + 1].startMs : lengthMs;
-    const minLength = MIN_WORD * pos.length;
-    const d = [...base];
-    if (mode === "move") {
-      const shift = Math.round(Math.min(Math.max(dms, prevEnd - s0), nextStart - e0));
-      for (const k of pos) d[k] = { ...base[k], startMs: base[k].startMs + shift, endMs: base[k].endMs + shift, guessed: false };
-      return d;
-    }
-    const s1 = mode === "start" ? Math.min(Math.max(s0 + dms, prevEnd), e0 - minLength) : s0;
-    const e1 = mode === "end" ? Math.max(Math.min(e0 + dms, nextStart), s0 + minLength) : e0;
-    const scale = (e1 - s1) / Math.max(e0 - s0, 1);
-    const at = (ms: number) => Math.round(s1 + (ms - s0) * scale);
-    for (const k of pos) d[k] = { ...base[k], startMs: at(base[k].startMs), endMs: Math.max(at(base[k].endMs), at(base[k].startMs) + 10), guessed: false };
-    return d;
-  }
-
-  /** Apply a drag: "move" keeps the length; Shift ("ripple") moves the rest of the line along. */
-  function drag(base: TimedWord[], i: number, mode: "move" | "start" | "end", dms: number, ripple: boolean) {
-    const d = [...base];
-    const w = base[i];
-    const { prevEnd, nextStart } = bounds(base, i);
-    if (mode === "move" && ripple) {
-      const rest = base.map((x, k) => (k >= i && x.lineIndex === w.lineIndex ? k : -1)).filter((k) => k >= 0);
-      const lastK = rest[rest.length - 1];
-      const after = lastK < base.length - 1 ? base[lastK + 1].startMs : lengthMs;
-      const shift = Math.min(Math.max(dms, prevEnd - w.startMs), after - base[lastK].endMs);
-      for (const k of rest) d[k] = { ...base[k], startMs: base[k].startMs + shift, endMs: base[k].endMs + shift, guessed: false };
-    } else if (mode === "move") {
-      const length = w.endMs - w.startMs;
-      const s = Math.min(Math.max(w.startMs + dms, prevEnd), nextStart - length);
-      d[i] = { ...w, startMs: Math.round(s), endMs: Math.round(s + length), guessed: false };
-    } else if (mode === "start") {
-      d[i] = { ...w, startMs: Math.round(Math.min(Math.max(w.startMs + dms, prevEnd), w.endMs - MIN_WORD)), guessed: false };
-    } else {
-      d[i] = { ...w, endMs: Math.round(Math.min(Math.max(w.endMs + dms, w.startMs + MIN_WORD), nextStart)), guessed: false };
-    }
-    return d;
   }
 
   async function save() {
@@ -593,7 +481,7 @@ export function TimingEditor({
   for (let ms = Math.ceil(view.from / step) * step; ms <= view.to; ms += step) ticks.push(ms);
   const x = (ms: number) => `${((ms - view.from) / span) * 100}%`;
   const visible = draft.map((w, i) => ({ w, i })).filter(({ w }) => w.endMs >= view.from && w.startMs <= view.to);
-  const tapWord = tap ? lineWords[tap.next] : null;
+  const tapTarget = tap ? lineWords[tap.next] : null;
 
   return (
     <Card>
@@ -698,9 +586,9 @@ export function TimingEditor({
           {tap && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-primary bg-secondary/50 px-3 py-2 text-sm" role="status">
               <Hand className="size-4 shrink-0" aria-hidden />
-              {tapWord ? (
+              {tapTarget ? (
                 <span>
-                  Tap <kbd className="rounded border bg-background px-1.5 text-xs">Space</kbd> as <strong>&ldquo;{tapWord.text}&rdquo;</strong> starts (
+                  Tap <kbd className="rounded border bg-background px-1.5 text-xs">Space</kbd> as <strong>&ldquo;{tapTarget.text}&rdquo;</strong> starts (
                   {tap.next + 1} of {lineWords.length})
                 </span>
               ) : (
@@ -745,22 +633,22 @@ export function TimingEditor({
             <div data-lane="1" className="absolute inset-x-0 top-[6.25rem] h-9" />
             {lineWords.length > 0 && (
               <LineBar
+                ref={lineBar}
                 text={lineWords.map((w) => w.text).join(" ")}
                 left={x(lineWords[0].startMs)}
                 width={`${((lineWords[lineWords.length - 1].endMs - lineWords[0].startMs) / span) * 100}%`}
                 range={`${t(lineWords[0].startMs)} to ${t(lineWords[lineWords.length - 1].endMs)}`}
                 disabled={!!tap}
-                focusSignal={barFocus}
                 onDragStart={() => {
-                  setHistory((h) => [...h.slice(-49), { draft, checked }]);
+                  pushUndo();
                   return draft;
                 }}
                 onDrag={(base, mode, dx) => {
                   const r = track.current!.getBoundingClientRect();
                   const dms = (dx / r.width) * span;
-                  setDraft(mode === "move" ? shiftLines(base, line, dms, follow) : lineDrag(base, line, mode, dms));
+                  setDraft(mode === "move" ? shiftLines(base, line, dms, follow, lengthMs) : lineDrag(base, line, mode, dms, lengthMs));
                 }}
-                onNudge={(dms) => commit(shiftLines(draft, line, dms, follow))}
+                onNudge={(dms) => commit(shiftLines(draft, line, dms, follow, lengthMs))}
                 onSnap={snapLine}
               />
             )}
@@ -776,19 +664,19 @@ export function TimingEditor({
                 onSelect={() => {
                   setSelected(i);
                   if (w.lineIndex !== line) {
-                    lastLine.set(songId, w.lineIndex);
+                    rememberLine(songId, w.lineIndex);
                     setLine(w.lineIndex);
                   }
                 }}
                 onDragStart={() => {
-                  setHistory((h) => [...h.slice(-49), { draft, checked }]);
+                  pushUndo();
                   return draft;
                 }}
                 onDrag={(base, mode, dx, ripple) => {
                   const r = track.current!.getBoundingClientRect();
-                  setDraft(drag(base, i, mode, (dx / r.width) * span, ripple));
+                  setDraft(dragWord(base, i, mode, (dx / r.width) * span, ripple, lengthMs));
                 }}
-                onNudge={(dms) => commit(drag(draft, i, "move", dms, false))}
+                onNudge={(dms) => commit(dragWord(draft, i, "move", dms, false, lengthMs))}
               />
             ))}
             {now >= view.from && now <= view.to && (
@@ -876,8 +764,56 @@ export function TimingEditor({
   );
 }
 
+/**
+ * Dragging a block on the timeline (its middle moves it, its edges change its start or end): remembers where the
+ * pointer went down and the words at that moment, and reports how far it has moved since.
+ */
+function useBlockDrag(disabled: boolean, onStart: () => TimedWord[], onMove: (base: TimedWord[], mode: DragMode, dx: number, e: React.PointerEvent) => void) {
+  const drag = useRef<{ x: number; mode: DragMode; base: TimedWord[] } | null>(null);
+  const begin = (e: React.PointerEvent, mode: DragMode) => {
+    if (disabled) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, mode, base: onStart() };
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (d) onMove(d.base, d.mode, e.clientX - d.x, e);
+  };
+  const end = () => (drag.current = null);
+  return { begin, move, end };
+}
+type BlockDrag = ReturnType<typeof useBlockDrag>;
+
+/**
+ * A block's start or end edge. Shown only once the block is wide enough to also grab its middle (container query in
+ * `className`, e.g. `@min-[3rem]:block`); narrower (zoomed out), the whole block moves.
+ */
+function EdgeHandle({ edge, drag, className }: { edge: "start" | "end"; drag: BlockDrag; className: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("absolute inset-y-0 hidden cursor-ew-resize", edge === "start" ? "left-0" : "right-0", className)}
+      onPointerDown={(e) => drag.begin(e, edge)}
+      onPointerMove={drag.move}
+      onPointerUp={drag.end}
+    />
+  );
+}
+
+/** ←/→ on a block: handled here (not the page's skip 5 s), with -1 for ← and 1 for →. */
+function handleArrows(e: React.KeyboardEvent, act: (dir: -1 | 1) => void) {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  e.stopPropagation();
+  act(e.key === "ArrowLeft" ? -1 : 1);
+}
+
+type LineBarHandle = { /** Take the keyboard (its line was picked in the list); not while disabled. */ focus: () => void };
+
 /** The selected line as one bar: drag to move the whole line, drag an edge to stretch or squeeze it; ←/→ nudge it. */
 function LineBar({
+  ref,
   text,
   left,
   width,
@@ -887,36 +823,22 @@ function LineBar({
   onDrag,
   onNudge,
   onSnap,
-  focusSignal,
 }: {
+  ref?: React.Ref<LineBarHandle>;
   text: string;
   left: string;
   width: string;
   range: string;
   disabled: boolean;
-  /** Changes when the bar should take the keyboard (its line was picked in the list). */
-  focusSignal: number;
   onDragStart: () => TimedWord[];
-  onDrag: (base: TimedWord[], mode: "move" | "start" | "end", dx: number) => void;
+  onDrag: (base: TimedWord[], mode: DragMode, dx: number) => void;
   onNudge: (dms: number) => void;
   onSnap: (side: -1 | 1) => void;
 }) {
-  const drag = useRef<{ x: number; mode: "move" | "start" | "end"; base: TimedWord[] } | null>(null);
   const bar = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (focusSignal && !disabled) bar.current?.focus({ preventScroll: true });
-  }, [focusSignal, disabled]);
-  const begin = (e: React.PointerEvent, mode: "move" | "start" | "end") => {
-    if (disabled) return;
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, mode, base: onDragStart() };
-  };
-  const move = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (d) onDrag(d.base, d.mode, e.clientX - d.x);
-  };
-  const end = () => (drag.current = null);
+  useImperativeHandle(ref, () => ({ focus: () => !disabled && bar.current?.focus({ preventScroll: true }) }), [disabled]);
+  const drag = useBlockDrag(disabled, onDragStart, (base, mode, dx) => onDrag(base, mode, dx));
+  const edge = "w-2 bg-primary-foreground/0 group-hover:bg-primary-foreground/40 @min-[3rem]:block";
   return (
     <div
       ref={bar}
@@ -928,35 +850,15 @@ function LineBar({
       title="Drag to move the whole line, an edge to stretch it (once zoomed in enough to show the edges). Keys: ←/→ 10 ms, Shift 5 s, Ctrl next to the previous / next line"
       className="group @container absolute top-[4.75rem] flex h-5 min-w-3 cursor-grab items-center overflow-hidden rounded bg-primary text-[11px] font-medium text-primary-foreground outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring"
       style={{ left, width }}
-      onPointerDown={(e) => begin(e, "move")}
-      onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        e.stopPropagation(); // not the page's skip 5 s
-        const dir = e.key === "ArrowLeft" ? -1 : 1;
-        if (e.ctrlKey || e.metaKey) onSnap(dir);
-        else onNudge((e.shiftKey ? 5000 : 10) * dir);
-      }}
+      onPointerDown={(e) => drag.begin(e, "move")}
+      onPointerMove={drag.move}
+      onPointerUp={drag.end}
+      onPointerCancel={drag.end}
+      onKeyDown={(e) => handleArrows(e, (dir) => (e.ctrlKey || e.metaKey ? onSnap(dir) : onNudge((e.shiftKey ? 5000 : 10) * dir)))}
     >
-      <span
-        aria-hidden
-        // Edges only once the bar is wide enough to also grab its middle; narrower (zoomed out), the whole bar moves.
-        className="absolute inset-y-0 left-0 hidden w-2 cursor-ew-resize bg-primary-foreground/0 group-hover:bg-primary-foreground/40 @min-[3rem]:block"
-        onPointerDown={(e) => begin(e, "start")}
-        onPointerMove={move}
-        onPointerUp={end}
-      />
+      <EdgeHandle edge="start" drag={drag} className={edge} />
       <span className="pointer-events-none truncate px-2.5">{text}</span>
-      <span
-        aria-hidden
-        className="absolute inset-y-0 right-0 hidden w-2 cursor-ew-resize bg-primary-foreground/0 group-hover:bg-primary-foreground/40 @min-[3rem]:block"
-        onPointerDown={(e) => begin(e, "end")}
-        onPointerMove={move}
-        onPointerUp={end}
-      />
+      <EdgeHandle edge="end" drag={drag} className={edge} />
     </div>
   );
 }
@@ -982,22 +884,18 @@ function WordBlock({
   disabled: boolean;
   onSelect: () => void;
   onDragStart: () => TimedWord[];
-  onDrag: (base: TimedWord[], mode: "move" | "start" | "end", dx: number, ripple: boolean) => void;
+  onDrag: (base: TimedWord[], mode: DragMode, dx: number, ripple: boolean) => void;
   onNudge: (dms: number) => void;
 }) {
-  const drag = useRef<{ x: number; mode: "move" | "start" | "end"; base: TimedWord[] } | null>(null);
-  const begin = (e: React.PointerEvent, mode: "move" | "start" | "end") => {
-    if (disabled) return;
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    onSelect();
-    drag.current = { x: e.clientX, mode, base: onDragStart() };
-  };
-  const move = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (d) onDrag(d.base, d.mode, e.clientX - d.x, e.shiftKey);
-  };
-  const end = () => (drag.current = null);
+  const drag = useBlockDrag(
+    disabled,
+    () => {
+      onSelect();
+      return onDragStart();
+    },
+    (base, mode, dx, e) => onDrag(base, mode, dx, e.shiftKey),
+  );
+  const edge = "w-1.5 bg-foreground/0 group-hover:bg-foreground/20 @min-[2rem]:block";
   return (
     <div
       role="slider"
@@ -1013,34 +911,16 @@ function WordBlock({
         "focus-visible:ring-2 focus-visible:ring-ring",
       )}
       style={{ left, width }}
-      onPointerDown={(e) => begin(e, "move")}
-      onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={end}
+      onPointerDown={(e) => drag.begin(e, "move")}
+      onPointerMove={drag.move}
+      onPointerUp={drag.end}
+      onPointerCancel={drag.end}
       onFocus={onSelect}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        e.stopPropagation(); // not the page's skip 5 s
-        onNudge((e.shiftKey ? 100 : 10) * (e.key === "ArrowLeft" ? -1 : 1));
-      }}
+      onKeyDown={(e) => handleArrows(e, (dir) => onNudge((e.shiftKey ? 100 : 10) * dir))}
     >
-      <span
-        aria-hidden
-        // Edges only when the block is wide enough to also grab its middle; narrower, it just moves.
-        className="absolute inset-y-0 left-0 hidden w-1.5 cursor-ew-resize bg-foreground/0 group-hover:bg-foreground/20 @min-[2rem]:block"
-        onPointerDown={(e) => begin(e, "start")}
-        onPointerMove={move}
-        onPointerUp={end}
-      />
+      <EdgeHandle edge="start" drag={drag} className={edge} />
       <span className="pointer-events-none truncate px-2">{word.text}</span>
-      <span
-        aria-hidden
-        className="absolute inset-y-0 right-0 hidden w-1.5 cursor-ew-resize bg-foreground/0 group-hover:bg-foreground/20 @min-[2rem]:block"
-        onPointerDown={(e) => begin(e, "end")}
-        onPointerMove={move}
-        onPointerUp={end}
-      />
+      <EdgeHandle edge="end" drag={drag} className={edge} />
     </div>
   );
 }

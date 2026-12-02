@@ -1,6 +1,5 @@
 "use client";
 
-import { Thumbnail } from "@remotion/player";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,8 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_CAPTION_SETTINGS, type CaptionSettings } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
-import { CaptionVideo } from "@/remotion/caption-video";
-import { FRAME, sampleWords } from "@/remotion/timeline";
+import { sampleWords } from "@/remotion/timeline";
+import { StyleThumbnail } from "./style-thumbnail";
 import { PageSkeleton } from "@/components/ui/skeleton";
 
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
@@ -64,16 +63,7 @@ export function StyleList() {
               <li key={st.id}>
                 <Link href={`/captions/${st.id}`} className="group flex flex-col gap-2 rounded-lg focus-visible:outline-2">
                   <div className="overflow-hidden rounded-lg border bg-black shadow-sm transition group-hover:shadow-md">
-                    <Thumbnail
-                      component={CaptionVideo}
-                      inputProps={{ words, style: st.settings, font, audioSrc: null, audioStartMs: 0, background: "dark" }}
-                      compositionWidth={FRAME.width}
-                      compositionHeight={FRAME.height}
-                      frameToDisplay={72}
-                      durationInFrames={300}
-                      fps={FRAME.fps}
-                      style={{ width: "100%", aspectRatio: "9 / 16" }}
-                    />
+                    <StyleThumbnail words={words} style={st.settings} font={font} />
                   </div>
                   <div>
                     <div className="font-medium">{st.name}</div>

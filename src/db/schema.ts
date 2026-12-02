@@ -273,6 +273,10 @@ export const videos = pgTable(
     isFavourite: boolean("is_favourite").notNull().default(false),
     progress: real("progress").notNull().default(0), // 0..1 while rendering
     error: text("error"),
+    // Its copy on video hosting for Buffer to download, shared by its posts that go out around the same time; deleted
+    // once none of them is waiting on Buffer (worker/posting.ts).
+    hostedKey: text("hosted_key"),
+    hostedAt: timestamp("hosted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("videos_build").on(t.buildId)],
@@ -294,10 +298,12 @@ export const posts = pgTable(
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
     status: postStatus("status").notNull().default("scheduled"),
     bufferPostId: text("buffer_post_id"),
-    // The copy uploaded to video hosting for Buffer to download; deleted once the post is live or failed.
-    hostedKey: text("hosted_key"),
     publicUrl: text("public_url"),
     error: text("error"),
+    // Failed tries to hand it to Buffer since its time was last set, and when the worker tries next (backing off:
+    // src/lib/post-retry.ts). Both reset when it's handed over or given a new time.
+    tries: integer("tries").notNull().default(0),
+    retryAfter: timestamp("retry_after", { withTimezone: true }),
     sentAt: timestamp("sent_at", { withTimezone: true }),
   },
   (t) => [index("posts_scheduled").on(t.scheduledAt)],

@@ -4,10 +4,9 @@ import { AlertTriangle, ArrowLeft, Download, Plus, RotateCcw, Send, Star, Trash2
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PlatformOverlay } from "@/components/captions/platform-overlay";
-import { Toggle } from "@/components/captions/controls";
+import { OverlayControls, PlatformOverlay } from "@/components/captions/platform-overlay";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
+import type { PlatformId } from "@/lib/platforms";
 import { PlayerSurface } from "@/components/player-surface";
 import { PostDialog } from "@/components/posting/post-dialog";
 import { PostItem, type PostRow } from "@/components/posting/post-items";
@@ -126,23 +125,7 @@ export function VideoView({ id }: { id: string }) {
           {video.status === "done" && video.hasFile ? (
             <>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                <div role="group" aria-label="Preview as" className="inline-flex rounded-md border bg-card p-0.5">
-                  {[null, ...PLATFORM_IDS].map((p) => (
-                    <button
-                      key={p ?? "none"}
-                      type="button"
-                      aria-pressed={platform === p}
-                      onClick={() => setPlatform(p)}
-                      className={cn(
-                        "min-h-8 rounded px-2.5 text-xs font-medium",
-                        platform === p ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-                      )}
-                    >
-                      {p ? PLATFORMS[p].name : "No overlay"}
-                    </button>
-                  ))}
-                </div>
-                <Toggle label="Safe zones" checked={zones} onChange={setZones} />
+                <OverlayControls platform={platform} onPlatform={setPlatform} zones={zones} onZones={setZones} />
               </div>
               <PlayerSurface
                 target={videoRef}

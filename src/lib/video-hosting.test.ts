@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { after, before, describe, test } from "node:test";
-import { startMockS3, type MockS3 } from "@/test/mock-s3";
+import { mockHosting, startMockS3, tempVideo, type MockS3 } from "@/test/mock-s3";
 import {
   checkVideoLink,
   deleteObject,
+  HOSTED_MAX_MS,
   hostingFromEnv,
   listObjects,
   PREFIX,
@@ -14,6 +13,7 @@ import {
   putObject,
   signS3,
   testHosting,
+  uploadsToSweep,
   uploadVideo,
   type Hosting,
 } from "@/lib/video-hosting";
@@ -82,7 +82,7 @@ describe("against a stand-in for R2", () => {
   let h: Hosting;
   before(async () => {
     s3 = await startMockS3();
-    h = { endpoint: s3.endpoint, bucket: "vg3000-videos", region: "auto", accessKeyId: "goodkey123", secretAccessKey: "s", publicUrl: s3.publicUrl };
+    h = mockHosting(s3);
   });
   after(() => s3.close());
 
@@ -99,9 +99,7 @@ describe("against a stand-in for R2", () => {
   });
 
   test("uploadVideo: unguessable key under the prefix, served as video, then deleted", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "vg-"));
-    const file = path.join(dir, "v.mp4");
-    await writeFile(file, Buffer.alloc(2048, 1));
+    const file = await tempVideo(Buffer.alloc(2048, 1));
     const up = await uploadVideo(h, "video-1", file);
     assert.match(up.key, new RegExp(`^${PREFIX}video-1-[A-Za-z0-9_-]{16}\\.mp4$`));
     assert.equal(await checkVideoLink(up.url), null);
@@ -122,4 +120,45 @@ describe("against a stand-in for R2", () => {
   test("deleting something already gone is fine", async () => {
     await deleteObject(h, `${PREFIX}never-was.mp4`);
   });
+
+  test("uploadVideo streams the file with its length (storage refuses chunked uploads), byte for byte", async () => {
+    const bytes = Buffer.alloc(5 * 1024 * 1024 + 17);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31) % 251;
+    const file = await tempVideo(bytes, "big.mp4");
+    const up = await uploadVideo(h, "video-2", file);
+    assert.ok(s3.files.get(up.key)!.body.equals(await readFile(file)));
+    assert.equal(s3.files.get(up.key)!.type, "video/mp4");
+    await deleteObject(h, up.key);
+  });
+});
+
+describe("listObjects follows every page", () => {
+  let s3: MockS3;
+  let h: Hosting;
+  before(async () => {
+    s3 = await startMockS3({ pageSize: 2 });
+    h = mockHosting(s3);
+  });
+  after(() => s3.close());
+
+  test("five files at two a page: three pages, all five", async () => {
+    const keys = ["a", "b", "c&d", "e", "f"].map((k) => `${PREFIX}${k}.mp4`);
+    for (const k of keys) await putObject(h, k, Buffer.from(k), "video/mp4");
+    await putObject(h, "elsewhere/x.mp4", Buffer.from("x"), "video/mp4");
+    s3.counts.listPages = 0;
+    assert.deepEqual((await listObjects(h)).map((o) => o.key).sort(), keys);
+    assert.equal(s3.counts.listPages, 3);
+  });
+});
+
+test("uploadsToSweep: the app's own files over a day old that nothing needs", () => {
+  const now = new Date("2026-12-10T19:00:00Z");
+  const old = new Date(now.getTime() - HOSTED_MAX_MS);
+  const objects = [
+    { key: `${PREFIX}old.mp4`, uploadedAt: old },
+    { key: `${PREFIX}old-needed.mp4`, uploadedAt: old },
+    { key: `${PREFIX}new.mp4`, uploadedAt: new Date(now.getTime() - 3600_000) },
+    { key: "someone-else/old.mp4", uploadedAt: old },
+  ];
+  assert.deepEqual(uploadsToSweep(objects, new Set([`${PREFIX}old-needed.mp4`]), now), [`${PREFIX}old.mp4`]);
 });
