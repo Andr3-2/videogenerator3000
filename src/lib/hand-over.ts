@@ -76,7 +76,7 @@ export async function handOver(p: HandOverInput, deps: HandOverDeps = realDeps):
   if (!p.hosting)
     return {
       kind: "retry",
-      error: "Waiting for video hosting: fill in the MEDIA_S3_ variables in .env (see Settings → Video hosting), then restart web and worker.",
+      error: "Waiting for video hosting: set it up in Settings → Video hosting.",
     };
   const hosting = p.hosting;
 

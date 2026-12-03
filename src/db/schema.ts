@@ -208,6 +208,8 @@ export const captionStyles = pgTable("caption_styles", {
   name: text("name").notNull(),
   fontId: uuid("font_id").references(() => fonts.id, { onDelete: "set null" }),
   settings: jsonb("settings").$type<CaptionSettings>().notNull(),
+  /** One of the starter styles, never saved or renamed: doesn't count as the setup guide's caption style step. */
+  starter: boolean("starter").notNull().default(false),
 });
 
 export const buildMode = pgEnum("build_mode", ["batch", "single"]);

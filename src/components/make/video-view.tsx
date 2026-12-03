@@ -13,6 +13,7 @@ import { PostItem, type PostRow } from "@/components/posting/post-items";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAppStatus } from "@/components/shell/status";
 
 type Video = {
   id: string;
@@ -50,6 +51,8 @@ export function VideoView({ id }: { id: string }) {
 
   const [posts, setPosts] = useState<PostRow[]>([]);
   const [posting, setPosting] = useState(false);
+  // A band that only makes videos has no Post button; Download MP4 becomes the main action.
+  const canPost = useAppStatus()?.setup.posting ?? true;
   const load = useCallback(async () => {
     const [res, p] = await Promise.all([fetch(`/api/videos/${id}`), fetch(`/api/posts?videoId=${id}`)]);
     if (!res.ok) return setMissing(true);
@@ -179,15 +182,17 @@ export function VideoView({ id }: { id: string }) {
 
         <div className="flex min-w-[260px] flex-[1_1_280px] flex-col gap-3">
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setPosting(true)} disabled={!video.hasFile}>
-              <Send aria-hidden /> Post…
-            </Button>
+            {canPost && (
+              <Button onClick={() => setPosting(true)} disabled={!video.hasFile}>
+                <Send aria-hidden /> Post…
+              </Button>
+            )}
             {video.hasFile ? (
-              <a href={`/api/videos/${id}/file?download=1`} className={buttonVariants({ variant: "outline" })}>
+              <a href={`/api/videos/${id}/file?download=1`} className={buttonVariants({ variant: canPost ? "outline" : "default" })}>
                 <Download aria-hidden /> Download MP4
               </a>
             ) : (
-              <Button variant="outline" disabled>
+              <Button variant={canPost ? "outline" : "default"} disabled>
                 <Download aria-hidden /> Download MP4
               </Button>
             )}
@@ -230,6 +235,8 @@ export function VideoView({ id }: { id: string }) {
           ) : (
             <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">No caption sits behind TikTok, Instagram or YouTube buttons.</p>
           )}
+          {/* Posts made before posting was turned off still show. */}
+          {(canPost || posts.length > 0) && (
           <div className="flex flex-col gap-2">
             <h2 className="text-sm font-semibold">Posts</h2>
             {posts.length === 0 ? (
@@ -240,6 +247,7 @@ export function VideoView({ id }: { id: string }) {
               posts.map((p) => <PostItem key={p.id} post={p} onChanged={load} />)
             )}
           </div>
+          )}
           {posting && (
             <PostDialog
               videos={[{ id, index: video.index }]}

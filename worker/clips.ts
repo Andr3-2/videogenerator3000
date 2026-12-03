@@ -12,6 +12,8 @@ import { CLIP_MAX_MS, ffmpegFilter, isVertical } from "../src/lib/clip-framing";
 import { cutIntoClips } from "../src/lib/clip-cut";
 import { looksLikeDiskFull } from "../src/lib/disk-space";
 import { enqueueClip } from "../src/lib/queue";
+import { toolError, withSeek } from "../src/lib/ffmpeg-seek";
+import { errorMessage } from "../src/lib/utils";
 import { WHOLE_MAX_S, downloadPercent, keepsWhole, savedPath } from "../src/lib/youtube-download";
 import { DATA_DIR, dirs } from "../src/lib/storage";
 
@@ -69,9 +71,23 @@ function run(
     child.on("close", (code) => {
       if (stopped) reject(new ClipStopped());
       else if (code === 0) resolve(out);
-      else reject(new Error(err.trim().split("\n").pop() || `${cmd} failed`));
+      else reject(new Error(toolError(err, cmd)));
     });
   });
+}
+
+/**
+ * ffmpeg starting `atS` seconds into `input`: jumping there first, and if that fails (a video with too few keyframes,
+ * like a screencast), decoding from the start instead (src/lib/ffmpeg-seek.ts).
+ */
+async function runSeeking(args: string[], input: string, atS: number, onLine?: (line: string) => void, signal?: AbortSignal) {
+  try {
+    return await run("ffmpeg", withSeek(args, input, atS, "jump"), onLine, undefined, signal);
+  } catch (err) {
+    if (err instanceof ClipStopped || atS <= 0) throw err;
+    console.log(`[clips] jumping to ${atS}s in ${path.basename(input)} failed (${errorMessage(err)}); decoding from the start`);
+    return run("ffmpeg", withSeek(args, input, atS, "decode"), onLine, undefined, signal);
+  }
 }
 
 async function probe(file: string) {
@@ -267,8 +283,8 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
   // A source isn't converted: it gets a thumbnail, then the worker cuts it into clips if asked to.
   if (clip.isSource && !clip.filePath) {
     const at = String(Math.min(1, info.durationMs / 2000));
-    await run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", original, "-frames:v", "1", "-filter_complex", `${ffmpegFilter(clip)};[v]scale=360:-2[t]`, "-map", "[t]", "-q:v", "4", path.join(dirs.clips, `${clip.id}.jpg`)]);
-    await run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", original, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4", path.join(dirs.clips, `${clip.id}.orig.jpg`)]);
+    await runSeeking(["-y", "-v", "error", "-i", original, "-frames:v", "1", "-filter_complex", `${ffmpegFilter(clip)};[v]scale=360:-2[t]`, "-map", "[t]", "-q:v", "4", path.join(dirs.clips, `${clip.id}.jpg`)], original, Number(at));
+    await runSeeking(["-y", "-v", "error", "-i", original, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4", path.join(dirs.clips, `${clip.id}.orig.jpg`)], original, Number(at));
     const [done] = await db
       .update(schema.clips)
       .set({
@@ -295,21 +311,20 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
 
   // 3. Convert to 1080 x 1920, 30 fps, no sound, a keyframe every second for quick seeking.
   const out = path.join(dirs.clips, `${clip.id}.mp4`);
-  await run(
-    "ffmpeg",
+  await runSeeking(
     [
       "-y", "-v", "error", "-progress", "pipe:1", "-nostats",
-      ...(cutStart ? ["-ss", String(cutStart / 1000)] : []),
       "-i", original, "-t", String(durationMs / 1000),
       "-filter_complex", ffmpegFilter({ ...clip, fit }), "-map", "[v]", "-an",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-g", "30", "-movflags", "+faststart",
       `${out}.part.mp4`,
     ],
+    original,
+    cutStart / 1000,
     (line) => {
       const m = line.match(/^out_time_us=(\d+)/);
       if (m) onProgress(convertFrom + (1 - convertFrom) * 0.95 * Math.min(Number(m[1]) / 1000 / durationMs, 1));
     },
-    undefined,
     signal,
   );
   await rename(`${out}.part.mp4`, out);
@@ -318,7 +333,7 @@ export async function processClip(clipId: string, onProgress: (p: number) => voi
   const thumb = path.join(dirs.clips, `${clip.id}.jpg`);
   const at = String(Math.min(1, durationMs / 2000));
   await run("ffmpeg", ["-y", "-v", "error", "-ss", at, "-i", out, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", thumb]);
-  await run("ffmpeg", ["-y", "-v", "error", "-ss", String(cutStart / 1000 + Number(at)), "-i", original, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4", path.join(dirs.clips, `${clip.id}.orig.jpg`)]);
+  await runSeeking(["-y", "-v", "error", "-i", original, "-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4", path.join(dirs.clips, `${clip.id}.orig.jpg`)], original, cutStart / 1000 + Number(at));
 
   await db
     .update(schema.clips)

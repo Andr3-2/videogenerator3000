@@ -7,6 +7,8 @@ export type SettingKey =
   | "stock.pexelsKey"
   | "stock.pixabayKey"
   | "stock.youtubeKey"
+  // Video hosting (S3-compatible storage Buffer downloads videos from), set in Settings; MEDIA_S3_* in .env is the fallback.
+  | "video.hosting"
   // From before bands: moved to the first band on start (src/lib/bands.ts), then removed.
   | BandSettingKey
   | "setup.done"
@@ -21,7 +23,9 @@ export type BandSettingKey =
   // Which channel posts to each platform, whether it's on by default, and its rhythm.
   | "posting.defaults"
   // The last metrics sync: when, how many posts had numbers, which metric types each platform reported.
-  | "metrics.lastSync";
+  | "metrics.lastSync"
+  // false when the band only makes videos: posting screens and setup steps are hidden (src/lib/posting-mode.ts).
+  | "posting.enabled";
 
 /** The settings key for one band's setting. */
 export const bandKey = (key: BandSettingKey, bandId: string) => `${key}@${bandId}` as const;

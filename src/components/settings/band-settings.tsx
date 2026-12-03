@@ -3,7 +3,7 @@
 import { Archive, ArchiveRestore, ImageUp, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BandAvatar, ColorPicker, switchBand } from "@/components/shell/band-picker";
-import { refreshStatus } from "@/components/shell/status";
+import { refreshStatus, useAppStatus } from "@/components/shell/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
@@ -23,6 +23,7 @@ export function BandSettings() {
   const [name, setName] = useState("");
   const [postText, setPostText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const posting = useAppStatus()?.setup.posting ?? true;
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -94,7 +95,11 @@ export function BandSettings() {
         <CardTitle className="flex items-center gap-2.5">
           <BandAvatar band={band} className="size-7" /> {band.name}
         </CardTitle>
-        <CardDescription>This band&apos;s name, colour, logo and post text. Its Buffer account and posting defaults are in the next section.</CardDescription>
+        <CardDescription>
+          {posting
+            ? "This band's name, colour, logo and post text. Its Buffer account and posting defaults are further down."
+            : "This band's name, colour and logo."}
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <label className="flex max-w-96 flex-col gap-1.5 text-sm font-medium">
@@ -168,37 +173,39 @@ export function BandSettings() {
                 ))}
               </div>
             </div>
-          ) : (
+          ) : posting ? (
             <p className="text-xs text-muted-foreground">Connect this band&apos;s Buffer account below to pick its Instagram, TikTok or YouTube picture.</p>
-          )}
+          ) : null}
         </div>
 
-        {/* Default post text */}
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="band-post-text" className="text-sm font-medium">
-            Default post text
-          </label>
-          <p className="text-xs text-muted-foreground">
-            Added under the song title in a new post&apos;s caption, e.g. your hashtags and links. (A platform&apos;s last caption is offered instead once
-            you&apos;ve posted there.)
-          </p>
-          <Textarea
-            id="band-post-text"
-            value={postText}
-            onChange={(e) => setPostText(e.target.value)}
-            rows={3}
-            maxLength={1500}
-            placeholder="#newmusic #band"
-          />
-          <Button
-            size="sm"
-            className="self-start"
-            disabled={postText === (band.postText ?? "")}
-            onClick={() => patch({ postText: postText || null }, "Default post text saved")}
-          >
-            <Save aria-hidden /> Save text
-          </Button>
-        </div>
+        {/* Default post text: only for a band that posts. */}
+        {posting && (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="band-post-text" className="text-sm font-medium">
+              Default post text
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Added under the song title in a new post&apos;s caption, e.g. your hashtags and links. (A platform&apos;s last caption is offered instead once
+              you&apos;ve posted there.)
+            </p>
+            <Textarea
+              id="band-post-text"
+              value={postText}
+              onChange={(e) => setPostText(e.target.value)}
+              rows={3}
+              maxLength={1500}
+              placeholder="#newmusic #band"
+            />
+            <Button
+              size="sm"
+              className="self-start"
+              disabled={postText === (band.postText ?? "")}
+              onClick={() => patch({ postText: postText || null }, "Default post text saved")}
+            >
+              <Save aria-hidden /> Save text
+            </Button>
+          </div>
+        )}
 
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
 

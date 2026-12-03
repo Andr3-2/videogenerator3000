@@ -8,7 +8,7 @@ import { ActivityTrace } from "@/components/shell/activity-trace";
 import { BandPicker } from "@/components/shell/band-picker";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { isRail, openPalette, openShortcuts, subscribeRail, toggleRail } from "@/components/shell/events";
-import { isActive, NAV, type NavItem } from "@/components/shell/nav";
+import { isActive, isFocusPage, navFor, type NavItem } from "@/components/shell/nav";
 import { ShortcutsDialog } from "@/components/shell/shortcuts";
 import { setupProgress, useAppStatus, type AppStatus } from "@/components/shell/status";
 import { StatusEffects } from "@/components/shell/status-effects";
@@ -20,14 +20,16 @@ import { cn } from "@/lib/utils";
 // - Wide windows (≥ 1024 px): a full sidebar with icons and names, which can be folded to icons (remembered).
 // - Medium windows (768–1023 px): the sidebar is icons only, with the name shown on hover or focus.
 // - Small windows: a top bar with a ☰ button that opens the menu as a drawer.
+// - The setup guide has no menu (isFocusPage), so it has the whole window.
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
-      <Sidebar />
-      <MobileBar />
+      <Suspense fallback={<Chrome />}>
+        <ChromeForPage />
+      </Suspense>
       <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8">{children}</main>
       <Toaster />
       <VersionEffects />
@@ -38,6 +40,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Suspense>
     </div>
   );
+}
+
+/** The menu: the sidebar, or the top bar on small windows. */
+function Chrome() {
+  return (
+    <>
+      <Sidebar />
+      <MobileBar />
+    </>
+  );
+}
+
+/** No menu on focus pages (the setup guide). */
+function ChromeForPage() {
+  return isFocusPage(usePathname()) ? null : <Chrome />;
 }
 
 function badgeFor(item: NavItem, status: AppStatus | null) {
@@ -54,9 +71,11 @@ function NavList({ pathname, foldable, onNavigate }: { pathname: string | null; 
   // "Finish setup" stays in the menu until the wizard is finished or skipped, or everything it checks is ready.
   const progress = status && !status.setup.done ? setupProgress(status.setup) : null;
   const setup = progress && progress.done < progress.total ? progress : null;
+  // A band that only makes videos has no Posts, Calendar or Dashboard.
+  const nav = navFor(status?.setup.posting ?? true);
   const items: (NavItem & { extra?: string })[] = setup
-    ? [{ href: "/setup", label: "Finish setup", Icon: Rocket, extra: `${setup.done}/${setup.total}` }, ...NAV]
-    : NAV;
+    ? [{ href: "/setup", label: "Finish setup", Icon: Rocket, extra: `${setup.done}/${setup.total}` }, ...nav]
+    : nav;
   return (
     <ul className="flex flex-col gap-0.5">
       {items.map((item) => {

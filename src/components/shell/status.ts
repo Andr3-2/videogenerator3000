@@ -26,7 +26,17 @@ export type AppStatus = {
   rendering: number;
   builds: BuildStatus[];
   failedPosts: { id: string; bandId: string | null; platform: "instagram" | "youtube" | "tiktok"; error: string | null; videoId: string | null }[];
-  setup: { done: boolean; songs: number; styles: number; clips: number; stock: boolean; buffer: boolean };
+  setup: {
+    done: boolean;
+    songs: number;
+    styles: number;
+    clips: number;
+    stock: boolean;
+    buffer: boolean;
+    /** False when the band only makes videos (src/lib/posting-mode.ts): posting screens and setup steps are hidden. */
+    posting: boolean;
+    hosting: boolean;
+  };
 };
 
 let current: AppStatus | null = null;
@@ -93,8 +103,8 @@ export function useAppStatus() {
   );
 }
 
-/** How many setup steps are done (of the 5 the wizard counts). */
+/** How many setup steps are done: of the 6 the wizard counts, or 4 when the band doesn't post (no Buffer, no video hosting). */
 export function setupProgress(s: AppStatus["setup"]) {
-  const steps = [s.buffer, s.stock || s.clips > 0, s.clips > 0, s.styles > 0, s.songs > 0];
+  const steps = [...(s.posting ? [s.buffer, s.hosting] : []), s.stock || s.clips > 0, s.clips > 0, s.styles > 0, s.songs > 0];
   return { done: steps.filter(Boolean).length, total: steps.length };
 }

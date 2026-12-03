@@ -136,7 +136,7 @@ const watchTimer = setInterval(() => scanWatchedFolder().catch((err) => console.
 scanWatchedFolder().catch((err) => console.error(`[watch] ${err.message}`));
 updateYtDlp();
 
-// Posting: the scheduler, every 30 seconds. Videos reach Buffer through video hosting (.env, MEDIA_S3_*), so nothing
+// Posting: the scheduler, every 30 seconds. Videos reach Buffer through video hosting (Settings → Video hosting), so nothing
 // on this PC is reachable from the internet.
 let posting = false;
 const postingTimer = setInterval(

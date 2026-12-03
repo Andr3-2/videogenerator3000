@@ -24,35 +24,58 @@ export type Hosting = {
 /** Every upload goes under this folder in the bucket, so cleaning up never touches anything else there. */
 export const PREFIX = "vg3000/";
 
-/** Which .env variables video hosting needs (MEDIA_S3_REGION is optional, "auto" by default). */
-export const HOSTING_ENV = ["MEDIA_S3_ENDPOINT", "MEDIA_S3_BUCKET", "MEDIA_S3_ACCESS_KEY_ID", "MEDIA_S3_SECRET_ACCESS_KEY", "MEDIA_S3_PUBLIC_URL"] as const;
+/** What video hosting needs, as typed in Settings → Video hosting (region is optional, "auto" by default). */
+export type HostingFields = Record<"endpoint" | "bucket" | "region" | "accessKeyId" | "secretAccessKey" | "publicUrl", string | undefined>;
+const REQUIRED = ["endpoint", "bucket", "accessKeyId", "secretAccessKey", "publicUrl"] as const;
+
+/** The .env variable behind each field (the app's settings win over these). */
+export const HOSTING_ENV = {
+  endpoint: "MEDIA_S3_ENDPOINT",
+  bucket: "MEDIA_S3_BUCKET",
+  accessKeyId: "MEDIA_S3_ACCESS_KEY_ID",
+  secretAccessKey: "MEDIA_S3_SECRET_ACCESS_KEY",
+  publicUrl: "MEDIA_S3_PUBLIC_URL",
+  region: "MEDIA_S3_REGION",
+} as const;
 
 /**
- * Video hosting from .env (it sits with the other secrets; both web and worker read the file).
- * Null when none of it is set; `missing` lists what's left to fill when only part is.
+ * Video hosting from what was typed or set. Null when none of it is filled in; `missing` lists the fields left to fill
+ * when only part is, and `invalid` the addresses that aren't http(s) links.
  */
-export function hostingFromEnv(env: Record<string, string | undefined> = process.env): { hosting: Hosting | null; missing: string[] } {
-  const v = (k: string) => env[k]?.trim() ?? "";
-  const missing = HOSTING_ENV.filter((k) => !v(k));
-  if (missing.length) return { hosting: null, missing: missing.length === HOSTING_ENV.length ? [] : missing };
-  const bucket = v("MEDIA_S3_BUCKET");
+export function parseHosting(f: Partial<HostingFields>): {
+  hosting: Hosting | null;
+  missing: (typeof REQUIRED)[number][];
+  invalid: ("endpoint" | "publicUrl")[];
+} {
+  const v = (k: keyof HostingFields) => f[k]?.trim() ?? "";
+  const missing = REQUIRED.filter((k) => !v(k));
+  if (missing.length) return { hosting: null, missing: missing.length === REQUIRED.length ? [] : missing, invalid: [] };
+  const invalid = (["endpoint", "publicUrl"] as const).filter((k) => !/^https?:\/\/[^/\s]+/i.test(v(k)));
+  if (invalid.length) return { hosting: null, missing: [], invalid };
+  const bucket = v("bucket");
   return {
     hosting: {
       // Pasted with the bucket at the end, or a trailing slash: both are fine.
-      endpoint: v("MEDIA_S3_ENDPOINT")
+      endpoint: v("endpoint")
         .replace(/\/+$/, "")
         .replace(new RegExp(`/${bucket.replace(/[.]/g, "\\.")}$`), ""),
       bucket,
-      region: v("MEDIA_S3_REGION") || "auto",
-      accessKeyId: v("MEDIA_S3_ACCESS_KEY_ID"),
-      secretAccessKey: v("MEDIA_S3_SECRET_ACCESS_KEY"),
-      publicUrl: v("MEDIA_S3_PUBLIC_URL").replace(/\/+$/, ""),
+      region: v("region") || "auto",
+      accessKeyId: v("accessKeyId"),
+      secretAccessKey: v("secretAccessKey"),
+      publicUrl: v("publicUrl").replace(/\/+$/, ""),
     },
     missing: [],
+    invalid: [],
   };
 }
 
-export const getHosting = async () => hostingFromEnv().hosting;
+/** Video hosting from .env (MEDIA_S3_*), for setups made before it could be set in the app. `missing` names the variables. */
+export function hostingFromEnv(env: Record<string, string | undefined> = process.env): { hosting: Hosting | null; missing: string[] } {
+  const fields = Object.fromEntries(Object.entries(HOSTING_ENV).map(([k, name]) => [k, env[name]])) as HostingFields;
+  const { hosting, missing, invalid } = parseHosting(fields);
+  return { hosting, missing: [...missing, ...invalid].map((k) => HOSTING_ENV[k]) };
+}
 
 const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 const hmac = (key: string | Buffer, data: string) => createHmac("sha256", key).update(data).digest();

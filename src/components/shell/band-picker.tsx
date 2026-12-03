@@ -178,8 +178,8 @@ export function AddBandDialog({ open, onClose, count }: { open: boolean; onClose
         }}
       >
         <p className="text-sm text-muted-foreground">
-          A band has its own songs, videos, posts, Buffer account and numbers. The clip library, moods and caption styles are shared. Next, the setup guide
-          connects its Buffer account, where its logo can come from.
+          A band has its own songs, videos, posts, Buffer account and numbers. The clip library, moods and caption styles are shared. Next, the setup guide asks
+          whether it posts its videos and, if so, connects its Buffer account, where its logo can come from.
         </p>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Name

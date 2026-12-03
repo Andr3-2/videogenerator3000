@@ -4,10 +4,13 @@ import { db, schema } from "@/db";
 import { recentActivity } from "@/lib/activity";
 import { bandJson, getBandSetting, listBands } from "@/lib/bands";
 import { currentBand } from "@/lib/current-band";
+import { getHosting } from "@/lib/hosting-settings";
+import { bandPosts } from "@/lib/posting-mode";
 import { getSetting } from "@/lib/settings";
 
 // What the app shell polls: the bands and the current one, the activity trace, renders in progress (tab title and
-// "done" notifications), failed posts (badge and notifications) and how far the current band's setup has got.
+// "done" notifications), failed posts (badge and notifications), how far the current band's setup has got and whether
+// it posts at all.
 // Renders, failed posts and activity cover every band, each with its band; the sidebar counts use the current band's.
 export async function GET() {
   await connection(); // read at request time, never prerendered
@@ -75,12 +78,13 @@ export async function GET() {
     .orderBy(desc(schema.posts.scheduledAt))
     .limit(50);
 
-  const [[songs], [styles], [clips], bufferKey, channels, pexels, pixabay, youtube] = await Promise.all([
+  const [[songs], [styles], [clips], bufferKey, channels, pexels, pixabay, youtube, posting, hosting] = await Promise.all([
     db
       .select({ n: count() })
       .from(schema.songs)
       .where(and(eq(schema.songs.bandId, band.id), isNull(schema.songs.archivedAt))),
-    db.select({ n: count() }).from(schema.captionStyles),
+    // Styles made, saved or renamed here; the untouched starter styles don't count.
+    db.select({ n: count() }).from(schema.captionStyles).where(eq(schema.captionStyles.starter, false)),
     db
       .select({ n: count() })
       .from(schema.clips)
@@ -90,6 +94,8 @@ export async function GET() {
     getSetting<string>("stock.pexelsKey"),
     getSetting<string>("stock.pixabayKey"),
     getSetting<string>("stock.youtubeKey"),
+    bandPosts(band.id),
+    getHosting(),
   ]);
 
   return Response.json({
@@ -106,6 +112,9 @@ export async function GET() {
       clips: clips.n,
       stock: !!(pexels || pixabay || youtube),
       buffer: !!bufferKey && (channels ?? []).some((o) => o.channels.length > 0),
+      // Whether the band posts at all (else only makes videos), and whether video hosting (shared) is set up.
+      posting,
+      hosting: !!hosting,
     },
   });
 }

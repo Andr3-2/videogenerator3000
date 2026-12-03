@@ -10,13 +10,18 @@ import { Spinner } from "@/components/ui/spinner";
 import { BandSettings } from "./band-settings";
 import { BufferSettings } from "./buffer-settings";
 import { HostingSettings } from "./hosting-settings";
+import { PostingSettings } from "./posting-choice";
 import { Preferences } from "./preferences";
+import { useAppStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 
 type Keys = { pexels: string | null; pixabay: string | null; youtube: string | null };
 type Mood = { id: string; name: string; isDefault: boolean; clips: number };
 
 export function SettingsView() {
+  const status = useAppStatus();
+  // Buffer and video hosting only matter to a band that posts.
+  const posting = status?.setup.posting ?? true;
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -29,8 +34,13 @@ export function SettingsView() {
         </p>
       </div>
       <BandSettings />
-      <BufferSettings />
-      <HostingSettings />
+      <PostingSettings bandName={status?.band.name} />
+      {posting && (
+        <>
+          <BufferSettings />
+          <HostingSettings />
+        </>
+      )}
       <Preferences />
       <StockKeys />
       <WatchedFolder />

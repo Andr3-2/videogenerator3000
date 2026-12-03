@@ -7,6 +7,7 @@ import {
   deleteObject,
   HOSTED_MAX_MS,
   hostingFromEnv,
+  parseHosting,
   listObjects,
   PREFIX,
   publicLink,
@@ -70,6 +71,52 @@ describe("hostingFromEnv", () => {
     assert.equal(hosting?.endpoint, "https://abc.r2.cloudflarestorage.com");
     assert.equal(hosting?.publicUrl, "https://pub-1.r2.dev");
     assert.equal(hosting?.region, "auto");
+  });
+});
+
+describe("parseHosting (Settings → Video hosting)", () => {
+  const typed = {
+    endpoint: " https://abc.r2.cloudflarestorage.com/vg3000 ",
+    bucket: "vg3000",
+    accessKeyId: "key",
+    secretAccessKey: "secret",
+    publicUrl: "https://pub-1.r2.dev/",
+    region: "",
+  };
+
+  test("tidies what was pasted, region defaults to auto", () => {
+    assert.deepEqual(parseHosting(typed).hosting, {
+      endpoint: "https://abc.r2.cloudflarestorage.com",
+      bucket: "vg3000",
+      region: "auto",
+      accessKeyId: "key",
+      secretAccessKey: "secret",
+      publicUrl: "https://pub-1.r2.dev",
+    });
+  });
+
+  test("names the empty fields", () => {
+    const out = parseHosting({ ...typed, secretAccessKey: "  ", publicUrl: undefined });
+    assert.equal(out.hosting, null);
+    assert.deepEqual(out.missing, ["secretAccessKey", "publicUrl"]);
+  });
+
+  test("addresses must be links", () => {
+    const out = parseHosting({ ...typed, endpoint: "abc.r2.cloudflarestorage.com", publicUrl: "pub-1.r2.dev" });
+    assert.equal(out.hosting, null);
+    assert.deepEqual(out.invalid, ["endpoint", "publicUrl"]);
+  });
+
+  test("in .env, a bad address is named by its variable", () => {
+    const { hosting, missing } = hostingFromEnv({
+      MEDIA_S3_ENDPOINT: "https://abc.r2.cloudflarestorage.com",
+      MEDIA_S3_BUCKET: "b",
+      MEDIA_S3_ACCESS_KEY_ID: "k",
+      MEDIA_S3_SECRET_ACCESS_KEY: "s",
+      MEDIA_S3_PUBLIC_URL: "pub.r2.dev",
+    });
+    assert.equal(hosting, null);
+    assert.deepEqual(missing, ["MEDIA_S3_PUBLIC_URL"]);
   });
 });
 

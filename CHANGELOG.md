@@ -4,6 +4,18 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.4.0 — 2026-12-03
+
+### New
+- A new setup guide: a first page that explains what the app does and how it works (select clips, make captions, sync lyrics, make videos, post them), where you name your artist. Then the steps in that order, one after the other, without the menu.
+- Do everything in the setup guide without leaving it: upload videos and cut them into clips, keep stock footage, pick a caption style, upload your first song.
+- "Just make videos": choose whether an artist only makes videos or also posts them. Only making them hides Posts, Calendar, Dashboard, Buffer and the Post buttons. Change it any time in Settings → Posting.
+- Set up video hosting (where Buffer downloads your videos from) in Settings → Video hosting, tested before it's saved. No more editing .env or restarting.
+
+### Fixed
+- Screen recordings (like GNOME screencasts) can be uploaded: they failed with "Last message repeated 599 times". Errors from video processing now say what went wrong.
+- The caption style step is only done once you pick a style, not because of the starter styles.
+
 ## 0.3.2 — 2026-12-02
 
 ### New

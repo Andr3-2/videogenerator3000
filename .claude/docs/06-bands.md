@@ -10,7 +10,7 @@ for you alone). Agreed on 26 Nov 2026.
 | Songs, with their parts, lyrics, recipes, batches and videos | The clip library: uploads, stock footage, YouTube imports, cut clips |
 | Posts, the calendar | Moods |
 | Dashboard numbers and their syncs | Caption styles |
-| The Buffer connection (its own API key, so its own Buffer account) and posting defaults | Stock API keys, the watched folder |
+| The Buffer connection (its own API key, so its own Buffer account) and posting defaults | Stock API keys, the watched folder, video hosting |
 | Name, colour, logo, default post text (caption and hashtags) | Theme and notification preferences (kept in the browser) |
 | Setup progress | |
 
@@ -52,7 +52,9 @@ skipped it.
 - `band_id` on `songs`, `builds` and `posts` (builds keep theirs even if the song is deleted; posts are filtered and
   sent by band). Videos, parts, words and snapshots belong through those.
 - The per-band settings stay in the `settings` table, under keys with the band's id: `buffer.key@<band>`,
-  `buffer.channels@<band>`, `posting.defaults@<band>`, `metrics.lastSync@<band>`.
+  `buffer.channels@<band>`, `posting.defaults@<band>`, `metrics.lastSync@<band>`, `posting.enabled@<band>` (false when
+  the band only makes videos: no Posts, Calendar, Dashboard, Buffer or video hosting for it).
+- Video hosting is shared by every band (it's only where videos wait for Buffer to download them).
 - Upgrading: on start, if there are no bands, one is made (named after the YouTube channel Buffer reports, else "My
   band"); every song, build and post without a band joins it, and the old app-wide Buffer settings move to it.
 - `currentBand()` (server) reads the `vg-band` cookie and falls back to the first band that isn't archived.

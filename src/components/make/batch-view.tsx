@@ -17,7 +17,7 @@ import type { PlatformId } from "@/lib/platforms";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { PageSkeleton } from "@/components/ui/skeleton";
-import { refreshStatus } from "@/components/shell/status";
+import { refreshStatus, useAppStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 
 type Video = {
@@ -66,6 +66,8 @@ export function BatchView({ id }: { id: string }) {
   const [cancelling, setCancelling] = useState(false); // the cancel dialog is open
   const [pausing, setPausing] = useState(false);
   const [posting, setPosting] = useState(false);
+  // A band that only makes videos has no Post button; Download all becomes the main action.
+  const canPost = useAppStatus()?.setup.posting ?? true;
   const [posts, setPosts] = useState<PostRow[]>([]);
   const [deleteFinished, setDeleteFinished] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -213,25 +215,27 @@ export function BatchView({ id }: { id: string }) {
             </Link>
           )}
           {starred.some((v) => v.hasFile) ? (
-            <a href={`/api/builds/${id}/download?favourites=1`} className={buttonVariants({ variant: "outline" })}>
+            <a href={`/api/builds/${id}/download?favourites=1`} className={buttonVariants({ variant: canPost ? "outline" : "default" })}>
               <Download aria-hidden /> Download starred
             </a>
           ) : (
             <a
               href={`/api/builds/${id}/download`}
-              className={cn(buttonVariants({ variant: "outline" }), !done && "pointer-events-none opacity-50")}
+              className={cn(buttonVariants({ variant: canPost ? "outline" : "default" }), !done && "pointer-events-none opacity-50")}
               aria-disabled={!done}
             >
               <Download aria-hidden /> Download all
             </a>
           )}
-          <Button
-            onClick={() => setPosting(true)}
-            disabled={!starred.some((v) => v.hasFile)}
-            title={starred.length ? undefined : "Star the videos to post first"}
-          >
-            <Send aria-hidden /> Post starred{starred.some((v) => v.hasFile) ? ` (${starred.filter((v) => v.hasFile).length})` : ""}
-          </Button>
+          {canPost && (
+            <Button
+              onClick={() => setPosting(true)}
+              disabled={!starred.some((v) => v.hasFile)}
+              title={starred.length ? undefined : "Star the videos to post first"}
+            >
+              <Send aria-hidden /> Post starred{starred.some((v) => v.hasFile) ? ` (${starred.filter((v) => v.hasFile).length})` : ""}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -280,7 +284,7 @@ export function BatchView({ id }: { id: string }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <OverlayControls platform={platform} onPlatform={setPlatform} zones={zones} onZones={setZones} />
         <Toggle label={`Starred only (${starred.length})`} checked={starredOnly} onChange={setStarredOnly} />
-        <span className="ml-auto text-muted-foreground">Hover a video to play it. Star the ones worth posting.</span>
+        <span className="ml-auto text-muted-foreground">Hover a video to play it. Star the ones worth {canPost ? "posting" : "keeping"}.</span>
       </div>
 
       {shown.length === 0 ? (

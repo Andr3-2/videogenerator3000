@@ -10,7 +10,8 @@ import { isMissed, nextTry } from "../src/lib/post-retry";
 import { getBandSetting, listBands } from "../src/lib/bands";
 import { safeDataPath } from "../src/lib/storage";
 import { errorMessage } from "../src/lib/utils";
-import { deleteObject, deleteObjectQuietly, getHosting, listObjects, uploadsToSweep, type Hosting } from "../src/lib/video-hosting";
+import { getHosting } from "../src/lib/hosting-settings";
+import { deleteObject, deleteObjectQuietly, listObjects, uploadsToSweep, type Hosting } from "../src/lib/video-hosting";
 
 /** Check each sent post with Buffer at most this often, and only a few per round (free plan: 150 requests / 15 min). */
 const CHECK_EVERY_MS = Number(process.env.POSTING_CHECK_MS) || 2 * 60_000;
@@ -121,7 +122,7 @@ async function sendDue(now: Date) {
     .filter((p) => p.bandId && active.has(p.bandId) && !paused(p.bandId))
     .slice(0, SENDS_PER_ROUND);
   if (!due.length) return;
-  // Videos reach Buffer through video hosting (.env, MEDIA_S3_*): uploaded just before each post, deleted once it's live.
+  // Videos reach Buffer through video hosting (Settings → Video hosting, else MEDIA_S3_* in .env): uploaded just before each post, deleted once it's live.
   const hosting = await getHosting();
   const buffers = new Map<string, Awaited<ReturnType<typeof bandBuffer>>>();
 

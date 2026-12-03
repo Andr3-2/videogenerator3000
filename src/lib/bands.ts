@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import { BAND_COLORS } from "@/lib/band-colors";
 import type { BufferChannel } from "@/lib/buffer";
 import { bandKey, getSetting, setSetting, type BandSettingKey } from "@/lib/settings";
+import { PLACEHOLDER_ARTIST } from "@/lib/setup-flow";
 
 // Bands (workspaces): .claude/docs/06-bands.md. Used by the web app and the worker; the band picked in the browser is
 // read in current-band.ts (it needs the request's cookies).
@@ -38,7 +39,7 @@ async function upgrade() {
       const named = channels.find((c) => c.service === "youtube") ?? channels[0];
       [first] = await tx
         .insert(schema.bands)
-        .values({ name: named?.displayName || named?.name || "My band", setupDone: !!(await getSetting<boolean>("setup.done")) })
+        .values({ name: named?.displayName || named?.name || PLACEHOLDER_ARTIST, setupDone: !!(await getSetting<boolean>("setup.done")) })
         .returning();
       for (const key of BAND_KEYS) {
         const value = await getSetting<unknown>(key);

@@ -635,7 +635,8 @@ function ClipDialog({
   );
 }
 
-function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods: Mood[]; onClose: () => void; onDone: () => void }) {
+/** Upload video files as sources, with moods for the clips cut from them. Also used by the setup guide. */
+export function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods: Mood[]; onClose: () => void; onDone: () => void }) {
   const { selected, newNames, picker } = useMoodChoice();
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -686,8 +687,8 @@ function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods:
       )}
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
       <p className="text-xs text-muted-foreground">
-        Each video becomes a source: a page in the Library keeping the whole video. Open it and press Cut more clips to make clips from it, several at
-        once or one exact part. Square and horizontal videos are cropped to the centre at first; each clip&apos;s crop can be changed.
+        Each video becomes a source: a page in the Library keeping the whole video. Once it&apos;s ready, cut clips from it, several at once or one
+        exact part. Square and horizontal videos are cropped to the centre at first; each clip&apos;s crop can be changed.
       </p>
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button variant="outline" onClick={onClose} disabled={progress !== null}>

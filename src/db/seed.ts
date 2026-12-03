@@ -62,7 +62,7 @@ async function main() {
   if (!anyStyle) {
     for (const style of starterStyles) {
       const font = await db.query.fonts.findFirst({ where: eq(schema.fonts.name, style.font) });
-      await db.insert(schema.captionStyles).values({ name: style.name, fontId: font?.id ?? null, settings: style.settings });
+      await db.insert(schema.captionStyles).values({ name: style.name, fontId: font?.id ?? null, settings: style.settings, starter: true });
     }
   }
   console.log("Seed done: default moods, font presets and starter caption styles are in place.");

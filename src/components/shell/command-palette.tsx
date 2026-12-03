@@ -4,7 +4,8 @@ import { ArrowRight, Clapperboard, CornerDownLeft, Film, Keyboard, Monitor, Moon
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { openShortcuts, toggleRail } from "@/components/shell/events";
-import { NAV } from "@/components/shell/nav";
+import { isFocusPage, navFor } from "@/components/shell/nav";
+import { useAppStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 import { setTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [index, setIndex] = useState<Index | null>(null);
+  const posting = useAppStatus()?.setup.posting ?? true;
   const [active, setActive] = useState(0);
 
   function show() {
@@ -63,6 +65,8 @@ export function CommandPalette() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        // Not in the setup guide, which is followed to the end (or skipped) without jumping elsewhere.
+        if (isFocusPage(window.location.pathname)) return;
         if (ref.current?.open) hide();
         else show();
       }
@@ -77,13 +81,31 @@ export function CommandPalette() {
   }, []);
 
   const go = (href: string) => () => router.push(href);
+  const syncEntry: Entry = {
+    id: "act-sync",
+    group: "Actions",
+    label: "Sync numbers from Buffer",
+    Icon: RefreshCw,
+    keywords: "dashboard metrics refresh",
+    run: async () => {
+      const r = await fetch("/api/dashboard/sync", { method: "POST" }).then((x) => x.json());
+      if (r.error) toast({ title: "Sync failed", description: r.error, variant: "error" });
+      else
+        toast({
+          title: r.skipped ? "Synced a few minutes ago" : "Numbers synced",
+          description: `${r.withNumbers} of ${r.posts} posts have numbers`,
+          action: { label: "Open Dashboard", href: "/dashboard" },
+        });
+    },
+  };
+
   const entries: Entry[] = [
-    ...NAV.map((n) => ({ id: `page-${n.href}`, group: "Pages", label: n.label, Icon: n.Icon, run: go(n.href) })),
+    ...navFor(posting).map((n) => ({ id: `page-${n.href}`, group: "Pages", label: n.label, Icon: n.Icon, run: go(n.href) })),
     {
       id: "page-setup",
       group: "Pages",
       label: "Setup",
-      hint: "Connect Buffer, keys, clips, first song",
+      hint: posting ? "Connect Buffer, keys, clips, first song" : "Keys, clips, first song; or turn on posting",
       Icon: Rocket,
       run: go("/setup"),
       keywords: "onboarding wizard start",
@@ -117,23 +139,7 @@ export function CommandPalette() {
     { id: "act-dark", group: "Actions", label: "Dark theme", Icon: Moon, run: () => setTheme("dark"), keywords: "mode appearance night" },
     { id: "act-system", group: "Actions", label: "Theme follows the system", Icon: Monitor, run: () => setTheme("system"), keywords: "mode appearance auto" },
     { id: "act-rail", group: "Actions", label: "Fold or unfold the menu", Icon: PanelLeft, run: toggleRail, keywords: "sidebar collapse expand" },
-    {
-      id: "act-sync",
-      group: "Actions",
-      label: "Sync numbers from Buffer",
-      Icon: RefreshCw,
-      keywords: "dashboard metrics refresh",
-      run: async () => {
-        const r = await fetch("/api/dashboard/sync", { method: "POST" }).then((x) => x.json());
-        if (r.error) toast({ title: "Sync failed", description: r.error, variant: "error" });
-        else
-          toast({
-            title: r.skipped ? "Synced a few minutes ago" : "Numbers synced",
-            description: `${r.withNumbers} of ${r.posts} posts have numbers`,
-            action: { label: "Open Dashboard", href: "/dashboard" },
-          });
-      },
-    },
+    ...(posting ? [syncEntry] : []),
     { id: "act-keys", group: "Actions", label: "Keyboard shortcuts", Icon: Keyboard, run: openShortcuts, keywords: "help keys" },
   ];
 

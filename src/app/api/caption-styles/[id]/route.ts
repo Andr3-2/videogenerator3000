@@ -20,7 +20,7 @@ export async function PUT(request: Request, ctx: Ctx) {
   if (!isUuid(id)) return notFound();
   const parsed = captionStyleInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Those style settings aren't valid." }, { status: 400 });
-  const [row] = await db.update(schema.captionStyles).set(parsed.data).where(eq(schema.captionStyles.id, id)).returning();
+  const [row] = await db.update(schema.captionStyles).set({ ...parsed.data, starter: false }).where(eq(schema.captionStyles.id, id)).returning();
   if (!row) return notFound();
   return Response.json(row);
 }
@@ -31,7 +31,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
   if (!isUuid(id)) return notFound();
   const parsed = captionStyleInput.pick({ name: true }).safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Give the style a name." }, { status: 400 });
-  const [row] = await db.update(schema.captionStyles).set({ name: parsed.data.name }).where(eq(schema.captionStyles.id, id)).returning();
+  const [row] = await db.update(schema.captionStyles).set({ name: parsed.data.name, starter: false }).where(eq(schema.captionStyles.id, id)).returning();
   if (!row) return notFound();
   return Response.json({ id: row.id, name: row.name });
 }

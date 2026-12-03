@@ -22,7 +22,8 @@ type SearchResult = { results: StockVideo[]; sources: { pexels?: boolean; pixaba
 const SITE: Record<StockVideo["source"], string> = { pexels: "Pexels", pixabay: "Pixabay", youtube: "YouTube" };
 type SongOption = { id: string; title: string; analysisStatus: string };
 
-export function StockBrowser({ moods, initialQuery, onKept }: { moods: Mood[]; initialQuery: string; onKept: () => void }) {
+/** `inSetup`: inside the setup guide, which can't be left: no links to Settings or to a new source's page. */
+export function StockBrowser({ moods, initialQuery, onKept, inSetup = false }: { moods: Mood[]; initialQuery: string; onKept: () => void; inSetup?: boolean }) {
   const [q, setQ] = useState(initialQuery);
   const [term, setTerm] = useState(initialQuery);
   const [shape, setShape] = useState<Shape>("any");
@@ -120,6 +121,7 @@ export function StockBrowser({ moods, initialQuery, onKept }: { moods: Mood[]; i
       video={open}
       moods={moods}
       alreadyKept={kept.has(`${open.source}:${open.id}`)}
+      inSetup={inSetup}
       onClose={() => setOpen(null)}
       onKept={() => {
         setKept((prev) => new Set([...prev, `${open.source}:${open.id}`]));
@@ -135,10 +137,16 @@ export function StockBrowser({ moods, initialQuery, onKept }: { moods: Mood[]; i
         <div className="flex flex-col items-start gap-3 rounded-xl border bg-card p-6">
           <KeyRound className="size-6 text-muted-foreground" aria-hidden />
           <p className="font-medium">Add a key to search Pexels, Pixabay or YouTube</p>
-          <p className="text-sm text-muted-foreground">All three are free: copy an API key from the site and paste it in Settings. One is enough; with more, results are mixed.</p>
-          <Link href="/settings" className={buttonVariants()}>
-            Open Settings
-          </Link>
+          <p className="text-sm text-muted-foreground">
+            {inSetup
+              ? "All three are free: go Back to the Stock keys step to add one. Without a key you can still paste a YouTube link below."
+              : "All three are free: copy an API key from the site and paste it in Settings. One is enough; with more, results are mixed."}
+          </p>
+          {!inSetup && (
+            <Link href="/settings" className={buttonVariants()}>
+              Open Settings
+            </Link>
+          )}
         </div>
         {pasteLink}
         {dialog}
@@ -190,7 +198,15 @@ export function StockBrowser({ moods, initialQuery, onKept }: { moods: Mood[]; i
 
       {errors.length > 0 && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {errors.join(" ")} <Link href="/settings" className="underline">Check the keys in Settings</Link>.
+          {errors.join(" ")}{" "}
+          {inSetup ? (
+            "Check the keys in the Stock keys step."
+          ) : (
+            <Link href="/settings" className="underline">
+              Check the keys in Settings
+            </Link>
+          )}
+          .
         </p>
       )}
       {!term && <p className="text-sm text-muted-foreground">Search for a mood, place or subject. Hover to play a clip; click it to keep it in your library.</p>}
@@ -266,12 +282,14 @@ function StockDialog({
   video,
   moods,
   alreadyKept,
+  inSetup,
   onClose,
   onKept,
 }: {
   video: StockVideo;
   moods: Mood[];
   alreadyKept: boolean;
+  inSetup: boolean;
   onClose: () => void;
   onKept: () => void;
 }) {
@@ -367,9 +385,9 @@ function StockDialog({
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Could not keep the clip.");
     audio.current?.pause();
     onKept();
-    // Cut into clips: open the new source, where the download and the clips show up.
+    // Cut into clips: open the new source, where the download and the clips show up (not in the setup guide, which lists it itself).
     const data = await res.json().catch(() => null);
-    if (youtube && mode !== "one" && data?.id && !data.alreadyInLibrary) router.push(`/library/${data.id}`);
+    if (youtube && mode !== "one" && data?.id && !data.alreadyInLibrary && !inSetup) router.push(`/library/${data.id}`);
   }
 
   const hasMood = selected.length + newNames.length > 0;
