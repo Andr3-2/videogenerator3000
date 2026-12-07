@@ -4,6 +4,14 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.4.1 — 2026-12-07
+
+### New
+- Install on Linux with one command, like on a Mac: `curl -fsSL https://raw.githubusercontent.com/Andr3-2/videogenerator3000/main/scripts/install.sh | bash`. It uses your NVIDIA GPU when Docker can, and says what to fix when Docker isn't ready.
+
+### Fixed
+- The installer could stop with "line 45: unbound variable" on computers set to a non-UTF-8 language. The old Mac command still works.
+
 ## 0.4.0 — 2026-12-03
 
 ### New

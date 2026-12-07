@@ -2,6 +2,10 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 7 Dec 2026 (v0.4.1): one-command install on Linux
+
+- **Installer stopped with "line 45: unbound variable"** (reported from a Linux install): `say "Downloading the app into $DIR…"` under `set -u`; in a non-UTF-8 locale bash reads the bytes of "…" as part of the name `DIR…`. Reproduced with `LC_ALL=en_US.ISO-8859-1`. Variables are now written `${NAME}` and the text uses "...". The script was also Mac-only (it refused Linux at line 22), so it became `scripts/install.sh` for macOS and Linux (see Build status); `install-mac.sh` runs it. Tested: `src/lib/install-script.test.ts` (the old line 45 fails its check; the new script installs, updates and refuses a folder with other files against stand-ins, in an ISO-8859-1 locale). Not run against real Docker on Linux.
+
 ## 3 Dec 2026 (v0.4.0): video hosting in Settings, "Just make videos", new setup guide
 
 - **Video hosting is set up in the app**: Settings → Video hosting (and a new setup guide step) has a form for the S3 address, bucket, public address, keys and region. It's tested before it's saved (in `settings` as `video.hosting`, shared by every band), and the worker reads it on every round, so no restart. `.env`'s `MEDIA_S3_*` still works when nothing is saved. Tested: `parseHosting` and `PUT /api/settings/hosting` (empty field, address without https://, settings that fail the test aren't saved) in `video-hosting.test.ts` and `hosting-settings.test.ts`. Also tried with `next start` against a throwaway Postgres and the stand-in R2: wrong key refused, saved, changed with the keys left empty (kept), tested, removed, and the `.env` fallback.

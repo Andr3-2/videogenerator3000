@@ -59,16 +59,18 @@ The first build takes a while (the analyzer image is large). Then open http://lo
 - Logs: `docker compose logs -f analyzer`
 - Stop: `docker compose down`. Your data stays in the volumes.
 
-## Install on a Mac (one command)
+## Install on a Mac or Linux (one command)
 
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Apple chip or Intel chip, to match the Mac) and open it once.
-2. In Terminal, run:
+1. Install Docker:
+   - **Mac:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Apple chip or Intel chip, to match the Mac), and open it once.
+   - **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin (`docker compose version` must work, 2.24 or newer), and your user in the `docker` group (`sudo usermod -aG docker $USER`, then log out and in). Docker Desktop for Linux works too.
+2. In a terminal, run:
 
    ```
-   curl -fsSL https://raw.githubusercontent.com/Andr3-2/videogenerator3000/main/scripts/install-mac.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/Andr3-2/videogenerator3000/main/scripts/install.sh | bash
    ```
 
-It needs no GitHub account or git: it downloads the code into `~/vg3000`, creates `.env` from `.env.example`, starts everything with the CPU setup below (a Mac has no NVIDIA GPU) and opens the app at http://localhost:3000. The first run takes a while. Run the same command again to update: it replaces the code and keeps `.env`, the `watch` folder and all data. It sets `ANALYZER_CPUS` in `.env` to what Docker Desktop has (at most 8). Give Docker Desktop at least 8 GB of memory (Settings → Resources) for the analyzer.
+It needs no GitHub account or git: it downloads the code into `~/vg3000` (another folder with `VG_DIR=...`), creates `.env` from `.env.example`, starts everything and opens the app at http://localhost:3000. On a Mac, and on Linux without an NVIDIA GPU, it uses the CPU setup below; on Linux with an NVIDIA GPU that Docker can use (the NVIDIA Container Toolkit), the GPU one (`VG_GPU=0` or `VG_GPU=1` before `bash` forces one). The first run takes a while. Run the same command again to update: it replaces the code and keeps `.env`, the `watch` folder and all data. It sets `ANALYZER_CPUS` in `.env` to what Docker has (at most 8). Give Docker Desktop at least 8 GB of memory (Settings → Resources) for the analyzer. The old Mac command (`scripts/install-mac.sh`) still works and runs this one.
 
 ## No NVIDIA GPU? (Linux, AMD laptops)
 
@@ -99,7 +101,7 @@ git pull && docker compose up -d --build                                        
 git pull && docker compose -f docker-compose.yml -f docker-compose.cpu.yml up -d --build    # CPU
 ```
 
-On a Mac installed with the one command, run that command again. Your `.env`, songs, clips and videos stay.
+Installed with the one command (Mac or Linux), run that command again. Your `.env`, songs, clips and videos stay.
 
 While the repository is private, the check needs `GITHUB_TOKEN` in `.env`: a fine-grained token with read-only access to this repository's contents. Settings: `UPDATE_REPO`, `UPDATE_BRANCH`, `UPDATE_CHECK=off` (see `.env.example`).
 

@@ -131,8 +131,8 @@ const UPDATE_STEPS: { label: string; command: string }[] = [
   { label: "Installed with git, with an NVIDIA GPU", command: "git pull && docker compose up -d --build" },
   { label: "Installed with git, without one (CPU)", command: "git pull && docker compose -f docker-compose.yml -f docker-compose.cpu.yml up -d --build" },
   {
-    label: "Installed with the Mac command",
-    command: "curl -fsSL https://raw.githubusercontent.com/Andr3-2/videogenerator3000/main/scripts/install-mac.sh | bash",
+    label: "Installed with the one command (Mac or Linux)",
+    command: "curl -fsSL https://raw.githubusercontent.com/Andr3-2/videogenerator3000/main/scripts/install.sh | bash",
   },
 ];
 
