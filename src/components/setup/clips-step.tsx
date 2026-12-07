@@ -94,7 +94,7 @@ export function ClipsStep({ ready }: { ready: number }) {
           <Button onClick={() => input.current?.click()} className="self-start">
             <Upload aria-hidden /> Upload videos
           </Button>
-          <p className="text-xs text-muted-foreground">MP4, MOV, M4V, WebM, MKV or AVI, up to 1 GB each. Once one is ready, cut it into clips here.</p>
+          <p className="text-xs text-muted-foreground">MP4, MOV, M4V, WebM, MKV or AVI, any size. Once one is ready, cut it into clips here.</p>
           <ItemList items={items} onCut={setCutting} />
           <WatchedFolder />
         </div>
@@ -107,6 +107,7 @@ export function ClipsStep({ ready }: { ready: number }) {
           files={files}
           moods={moods}
           onClose={() => setFiles(null)}
+          onPartial={load}
           onDone={() => {
             setFiles(null);
             load();

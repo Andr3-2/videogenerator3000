@@ -21,6 +21,7 @@ import { ClipPreview } from "./clip-preview";
 import { Segmented } from "@/components/captions/controls";
 import { trimOf } from "@/lib/clip-framing";
 import { useHover } from "@/lib/use-hover";
+import { uploadProblem } from "@/lib/video-upload";
 import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
 
 export type Clip = {
@@ -181,6 +182,7 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
           files={uploadFiles}
           moods={moods}
           onClose={() => setUploadFiles(null)}
+          onPartial={load}
           onDone={() => {
             setUploadFiles(null);
             load();
@@ -636,37 +638,68 @@ function ClipDialog({
 }
 
 /** Upload video files as sources, with moods for the clips cut from them. Also used by the setup guide. */
-export function UploadDialog({ files, moods, onClose, onDone }: { files: File[]; moods: Mood[]; onClose: () => void; onDone: () => void }) {
+export function UploadDialog({
+  files,
+  moods,
+  onClose,
+  onDone,
+  onPartial,
+}: {
+  files: File[];
+  moods: Mood[];
+  onClose: () => void;
+  onDone: () => void;
+  /** Some files were uploaded before one failed: refresh the list behind the dialog. */
+  onPartial?: () => void;
+}) {
   const { selected, newNames, picker } = useMoodChoice();
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const total = files.reduce((n, f) => n + f.size, 0);
 
-  function upload() {
-    const form = new FormData();
-    files.forEach((f) => form.append("files", f));
-    selected.forEach((id) => form.append("moodIds", id));
-    newNames.forEach((n) => form.append("moodNames", n));
+  const problem = files.map((f) => uploadProblem(f.name, f.size)).find(Boolean) ?? null;
+
+  /** Send one file as the request body (streamed to disk by the server); resolves with an error message or null. */
+  function send(file: File, onBytes: (loaded: number) => void) {
+    const q = new URLSearchParams({ name: file.name });
+    selected.forEach((id) => q.append("moodIds", id));
+    newNames.forEach((n) => q.append("moodNames", n));
     // XMLHttpRequest, because fetch can't report upload progress.
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/clips");
-    xhr.upload.onprogress = (e) => e.lengthComputable && setProgress(e.loaded / e.total);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return onDone();
-      setProgress(null);
-      try {
-        setError(JSON.parse(xhr.responseText).error);
-      } catch {
-        setError("The upload failed.");
-      }
-    };
-    xhr.onerror = () => {
-      setProgress(null);
-      setError("The upload failed.");
-    };
+    xhr.open("POST", `/api/clips?${q}`);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (e) => onBytes(e.loaded);
+    return new Promise<string | null>((resolve) => {
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(null);
+        try {
+          resolve(JSON.parse(xhr.responseText).error ?? "The upload failed.");
+        } catch {
+          resolve(`"${file.name}" didn't upload.`);
+        }
+      };
+      xhr.onerror = () => resolve(`"${file.name}" didn't upload: the connection to the app was lost.`);
+      xhr.send(file);
+    });
+  }
+
+  async function upload() {
+    if (problem) return;
     setError(null);
     setProgress(0);
-    xhr.send(form);
+    let before = 0;
+    for (const [i, file] of files.entries()) {
+      const failed = await send(file, (loaded) => setProgress((before + loaded) / total));
+      if (failed) {
+        setProgress(null);
+        // The ones before it are in the Library already.
+        setError(i ? `${failed} The first ${i} ${i === 1 ? "video was" : "videos were"} uploaded.` : failed);
+        if (i) onPartial?.();
+        return;
+      }
+      before += file.size;
+    }
+    onDone();
   }
 
   return (
@@ -685,7 +718,7 @@ export function UploadDialog({ files, moods, onClose, onDone }: { files: File[];
           <ProgressValue />
         </Progress>
       )}
-      {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
+      {(error ?? (progress === null && problem)) && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error ?? problem}</p>}
       <p className="text-xs text-muted-foreground">
         Each video becomes a source: a page in the Library keeping the whole video. Once it&apos;s ready, cut clips from it, several at once or one
         exact part. Square and horizontal videos are cropped to the centre at first; each clip&apos;s crop can be changed.
@@ -694,7 +727,7 @@ export function UploadDialog({ files, moods, onClose, onDone }: { files: File[];
         <Button variant="outline" onClick={onClose} disabled={progress !== null}>
           Cancel
         </Button>
-        <Button onClick={upload} disabled={progress !== null}>
+        <Button onClick={upload} disabled={progress !== null || !!problem}>
           <Upload aria-hidden /> Upload
         </Button>
       </div>

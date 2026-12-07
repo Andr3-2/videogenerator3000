@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 7 Dec 2026 (v0.5.1): uploads of any size; a mood needed to render
+
+- **Library uploads stopped at 1 GB**: the route read the whole multipart form, then the file into one buffer, so every byte sat in the web app's memory (twice). Now each file is the request body and is streamed to disk (see Build status). A 5 GB limit came first; at the artist's request there's none now (only the free disk). Tested: `save-stream.test.ts` (order and size, no limit by default, a limit when given, a broken upload: no file left), `video-upload.test.ts`, and the route's 400s (no name, not a video, empty) in `clip-upload-route.test.ts`. In the rebuilt containers: a 1.6 GB file uploaded in 10 s with the web container at ~160 MB of memory, every byte on disk, removed with the clip. In headless Chromium through the Library's upload dialog: two videos sent as two requests, both processed to ready (then deleted).
+- **Render needs a footage mood**: on the make-video page, Render (and Next on the "Mode and look" step) stays off until a mood and a caption style are picked, with the reason next to the button (`renderBlocker`, `src/lib/render-ready.ts`, tested in `render-ready.test.ts`). With no moods at all, the page points to the Library to tag clips. The API still accepts a build without moods (plain background), so older recipes keep working.
+
 ## 7 Dec 2026 (v0.5.0): lyric video
 
 - **Lyric video** (asked for by a friend of the artist): a library video, a song, both start points and a caption style, rendered as one video of the whole song (or until the footage ends). See Build status. Tested: `lyricLength` in `src/lib/lyric-video.test.ts` (ends with the song, with the footage, the 15-minute cap, starts past the end, under 3 s) and the route's 400s in `lyric-video-route.test.ts`.

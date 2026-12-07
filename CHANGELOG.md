@@ -4,6 +4,14 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.5.1 — 2026-12-07
+
+### New
+- Upload videos of any size to the Library (it used to stop at 1 GB). Big files go straight to disk instead of filling the app's memory.
+
+### Changed
+- Render on the make-video page stays off until you pick at least one footage mood, and says why next to the button.
+
 ## 0.5.0 — 2026-12-07
 
 ### New

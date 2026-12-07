@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { withDefaults, type CaptionSettings } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { PLATFORMS } from "@/lib/platforms";
+import { renderBlocker } from "@/lib/render-ready";
 import { cn, formatMs } from "@/lib/utils";
 import { sampleWords } from "@/remotion/timeline";
 import type { ClipCut, Pacing } from "@/lib/cut-plan";
@@ -352,6 +353,13 @@ export function MakeVideo({ songId }: { songId: string }) {
   const index = steps.indexOf(step);
   const isLast = index === steps.length - 1;
 
+  const blocker = renderBlocker({
+    moodCount: moodIds.length,
+    styleCount: effectiveMode === "single" ? (styleId ? 1 : 0) : styleIds.length,
+    lengthError,
+    batch: effectiveMode === "batch",
+  });
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <Link href={`/songs/${song.id}`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -651,7 +659,13 @@ export function MakeVideo({ songId }: { songId: string }) {
               <div className="flex flex-col gap-2">
                 <span className="text-sm font-medium">Footage moods</span>
                 {moods.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No moods yet.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No moods yet: footage comes from clips tagged with moods.{" "}
+                    <Link href="/library" className="font-medium underline">
+                      Tag clips in the Library
+                    </Link>
+                    .
+                  </p>
                 ) : (
                   <div role="group" aria-label="Footage moods" className="flex flex-wrap gap-1.5">
                     {moods.map((m) => (
@@ -757,17 +771,18 @@ export function MakeVideo({ songId }: { songId: string }) {
         </div>
       )}
 
-      <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
         <Button variant="outline" onClick={() => (index > 0 ? setStep(steps[index - 1]) : router.push(`/songs/${song.id}`))}>
           <ArrowLeft aria-hidden /> {index > 0 ? "Back" : "Cancel"}
         </Button>
+        {blocker && step !== "cut" && !lengthError && <span className="ml-auto text-sm text-muted-foreground">{blocker}</span>}
         {isLast && step !== "cut" ? (
-          <Button onClick={render} disabled={busy || (effectiveMode === "single" ? !styleId : !styleIds.length) || Boolean(lengthError)}>
+          <Button onClick={render} disabled={busy || Boolean(blocker)}>
             {effectiveMode === "batch" ? <Layers aria-hidden /> : <Clapperboard aria-hidden />}{" "}
             {busy ? "Starting…" : effectiveMode === "batch" ? `Render ${batchSize} videos` : "Render video"}
           </Button>
         ) : (
-          <Button onClick={() => setStep(steps[index + 1])} disabled={Boolean(lengthError) || (step === "look" && !styleId)}>
+          <Button onClick={() => setStep(steps[index + 1])} disabled={Boolean(lengthError) || (step === "look" && Boolean(blocker))}>
             Next <ArrowRight aria-hidden />
           </Button>
         )}
@@ -820,10 +835,7 @@ function FootageNote({
       Find more footage
     </Link>
   );
-  if (!moodIds.length)
-    return (
-      <p className="text-sm text-muted-foreground">Pick one or more moods to cut footage on the beat. With none, the video uses a plain animated background.</p>
-    );
+  if (!moodIds.length) return <p className="text-sm text-muted-foreground">Pick one or more moods: the footage is cut on the beat from clips with them.</p>;
   if (!plan) return <p className="text-sm text-muted-foreground">Planning the shots…</p>;
   if (plan.poolSize === 0)
     return (

@@ -1,16 +1,17 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { clipJson, moodsOf } from "@/lib/clip-json";
 import { addClipMoods, resolveMoods } from "@/lib/moods";
 import { isUuid } from "@/lib/utils";
 import { enqueueClip } from "@/lib/queue";
+import { DISK_FULL_MESSAGE, looksLikeDiskFull } from "@/lib/disk-space";
+import { saveStream } from "@/lib/save-stream";
 import { dirs, ensureDir } from "@/lib/storage";
+import { uploadProblem } from "@/lib/video-upload";
 
-const VIDEO_EXT = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"]);
-const MAX_BYTES = 1024 * 1024 * 1024; // 1 GB per file
 
 // The library: clips and sources (not the clips inside sources), newest first. A source's moods are its clips'
 // moods. ?mood=<id> (repeatable) keeps items with any of them; ?untagged=1 keeps items with no mood yet;
@@ -39,40 +40,43 @@ export async function GET(request: Request) {
   return Response.json(list);
 }
 
-// Upload your own clips: multipart "files" (one or more), plus optional "moodIds" / "moodNames" (repeatable).
+// Upload a video as a source: the file itself is the request body, saved to disk as it arrives (never held in
+// memory, so there's no size limit beyond the free disk space). ?name=<file name>, plus optional ?moodIds= / ?moodNames= (repeatable). One file per request: the
+// upload dialog sends them one after another.
 export async function POST(request: Request) {
-  const form = await request.formData();
-  const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  if (!files.length) return Response.json({ error: "Choose one or more video files." }, { status: 400 });
-  const bad = files.find((f) => !VIDEO_EXT.has(path.extname(f.name).toLowerCase()));
-  if (bad) return Response.json({ error: `"${bad.name}" isn't a video file this app can read (MP4, MOV, M4V, WebM, MKV or AVI).` }, { status: 400 });
-  const big = files.find((f) => f.size > MAX_BYTES);
-  if (big) return Response.json({ error: `"${big.name}" is larger than 1 GB.` }, { status: 400 });
+  const params = new URL(request.url).searchParams;
+  const name = (params.get("name") ?? "").trim();
+  if (!name || !request.body) return Response.json({ error: "Choose one or more video files." }, { status: 400 });
+  const declared = request.headers.get("content-length");
+  const problem = uploadProblem(name, declared === null ? 1 : Number(declared)); // without one, the size is known once saved
+  if (problem) return Response.json({ error: problem }, { status: 400 });
 
-  const moodIds = await resolveMoods({
-    ids: form.getAll("moodIds").map(String),
-    names: form.getAll("moodNames").map(String),
-  });
+  const id = randomUUID();
+  const ext = path.extname(name).toLowerCase();
   const originals = await ensureDir(path.join(dirs.clips, "originals"));
-  const created: string[] = [];
-  for (const file of files) {
-    const id = randomUUID();
-    const ext = path.extname(file.name).toLowerCase();
-    await writeFile(path.join(originals, `${id}${ext}`), Buffer.from(await file.arrayBuffer()));
-    // An imported video is a source: a page keeping the whole video, where clips are cut from it.
-    await db.insert(schema.clips).values({
-      id,
-      source: "upload",
-      sourceId: id,
-      name: file.name,
-      isSource: true,
-      originalPath: path.join("clips", "originals", `${id}${ext}`),
-      status: "queued",
-    });
-    await addClipMoods(id, moodIds);
-    await enqueueClip({ clipId: id });
-    created.push(id);
+  try {
+    const file = path.join(originals, `${id}${ext}`);
+    if ((await saveStream(request.body, file)) === 0) {
+      await rm(file, { force: true });
+      return Response.json({ error: uploadProblem(name, 0) }, { status: 400 });
+    }
+  } catch (err) {
+    if (looksLikeDiskFull(err)) return Response.json({ error: DISK_FULL_MESSAGE.replace(", then press Try again", ", then upload it again") }, { status: 507 });
+    return Response.json({ error: "The upload was interrupted." }, { status: 400 });
   }
-  return Response.json({ ids: created }, { status: 201 });
-}
 
+  const moodIds = await resolveMoods({ ids: params.getAll("moodIds"), names: params.getAll("moodNames") });
+  // An imported video is a source: a page keeping the whole video, where clips are cut from it.
+  await db.insert(schema.clips).values({
+    id,
+    source: "upload",
+    sourceId: id,
+    name,
+    isSource: true,
+    originalPath: path.join("clips", "originals", `${id}${ext}`),
+    status: "queued",
+  });
+  await addClipMoods(id, moodIds);
+  await enqueueClip({ clipId: id });
+  return Response.json({ ids: [id] }, { status: 201 });
+}
