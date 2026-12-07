@@ -10,7 +10,7 @@ import type { BandJson } from "@/lib/bands";
 export type BuildStatus = {
   id: string;
   bandId: string | null;
-  mode: "batch" | "single";
+  mode: "batch" | "single" | "lyric";
   status: string;
   title: string;
   total: number;

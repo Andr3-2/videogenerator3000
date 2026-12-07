@@ -30,7 +30,7 @@ type Video = {
   songTitle: string | null;
   style: { id: string; name: string } | null;
   buildId: string;
-  mode: "single" | "batch";
+  mode: "single" | "batch" | "lyric";
   index: number;
   batchSize: number | null;
   isFavourite: boolean;
@@ -116,7 +116,7 @@ export function VideoView({ id }: { id: string }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">{video.mode === "batch" ? `Video ${video.index}` : "Video"}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{video.mode === "batch" ? `Video ${video.index}` : video.mode === "lyric" ? "Lyric video" : "Video"}</h1>
         <span className="text-sm text-muted-foreground">
           {video.partName ? `${video.partName}: ` : ""}
           {formatMs(video.startMs)} – {formatMs(video.endMs)} · {formatMs(video.endMs - video.startMs)} · {video.style?.name ?? "deleted style"}
@@ -213,7 +213,7 @@ export function VideoView({ id }: { id: string }) {
               </Button>
             )}
             {video.song && (
-              <Link href={`/songs/${video.song.id}/make`} className={buttonVariants({ variant: "outline" })}>
+              <Link href={video.mode === "lyric" ? "/lyric-video" : `/songs/${video.song.id}/make`} className={buttonVariants({ variant: "outline" })}>
                 <Plus aria-hidden /> Make another
               </Link>
             )}

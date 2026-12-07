@@ -212,7 +212,8 @@ export const captionStyles = pgTable("caption_styles", {
   starter: boolean("starter").notNull().default(false),
 });
 
-export const buildMode = pgEnum("build_mode", ["batch", "single"]);
+// lyric: one library video as the whole background, the song from a chosen point (src/lib/lyric-video.ts).
+export const buildMode = pgEnum("build_mode", ["batch", "single", "lyric"]);
 export const singleMode = pgEnum("single_mode", ["auto", "step"]);
 export const pacing = pgEnum("pacing", ["steady", "smart", "energy"]);
 
@@ -261,6 +262,9 @@ export type VideoSpec = {
   endMs?: number;
   partId?: string | null;
   partName?: string | null;
+  // A lyric video: this library video (a source or a clip) from fromMs is the whole background, made vertical by the
+  // worker before rendering; cuts is empty.
+  background?: { sourceId: string; fromMs: number };
 };
 
 export const videos = pgTable(

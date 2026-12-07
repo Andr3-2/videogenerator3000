@@ -49,7 +49,7 @@ export function StatusEffects() {
     for (const b of status.builds) {
       const old = was.get(b.id);
       if (!old || !busy(old.status) || busy(b.status)) continue;
-      const what = `${bandName(b.bandId)}${b.mode === "batch" ? `Batch of ${b.total}` : "Video"}`;
+      const what = `${bandName(b.bandId)}${b.mode === "batch" ? `Batch of ${b.total}` : b.mode === "lyric" ? "Lyric video" : "Video"}`;
       const open = () => router.push(b.href);
       if (b.status === "done") {
         const desc = b.failed ? `${b.done} ready, ${b.failed} failed · ${b.title}` : b.mode === "batch" ? `${b.done} videos ready · ${b.title}` : b.title;

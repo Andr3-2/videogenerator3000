@@ -102,6 +102,15 @@ export function CommandPalette() {
   const entries: Entry[] = [
     ...navFor(posting).map((n) => ({ id: `page-${n.href}`, group: "Pages", label: n.label, Icon: n.Icon, run: go(n.href) })),
     {
+      id: "page-lyric",
+      group: "Pages",
+      label: "Lyric video",
+      hint: "A library video behind a whole song",
+      Icon: Clapperboard,
+      run: go("/lyric-video"),
+      keywords: "make video lyrics full song background",
+    },
+    {
       id: "page-setup",
       group: "Pages",
       label: "Setup",

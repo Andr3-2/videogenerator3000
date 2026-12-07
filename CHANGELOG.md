@@ -4,6 +4,11 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.5.0 — 2026-12-07
+
+### New
+- Lyric videos: pick a video from your Library, a song, where each starts and a caption style, and get one video of the whole song with its lyrics. It ends with the song, or earlier if the video runs out. Open it from the Lyric video button on the Songs page or on a video's Library page.
+
 ## 0.4.1 — 2026-12-07
 
 ### New

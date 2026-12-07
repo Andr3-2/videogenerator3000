@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowLeft, ExternalLink, Layers, MoreHorizontal, Pause, Play, RotateCcw, Scissors, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, Clapperboard, ExternalLink, Layers, MoreHorizontal, Pause, Play, RotateCcw, Scissors, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EditableTitle } from "@/components/editable-title";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
@@ -119,6 +119,11 @@ export function SourceView({ id }: { id: string }) {
         </div>
         <div className="flex items-center gap-2">
           <SourceMenu source={source} onDeleted={() => router.push("/library")} />
+          {ready && (
+            <Link href={`/lyric-video?source=${source.id}`} className={buttonVariants({ variant: "outline" })}>
+              <Clapperboard aria-hidden /> Lyric video
+            </Link>
+          )}
           <Button onClick={() => setCutting(true)} disabled={!ready}>
             <Scissors aria-hidden /> Cut more clips
           </Button>

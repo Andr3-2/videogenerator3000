@@ -47,7 +47,7 @@ export async function GET() {
       .map((b) => ({
         href: b.mode === "batch" ? `/batches/${b.id}` : `/videos/${b.firstVideo}`,
         title: `${b.song ?? "Song"}${b.part ? ` · ${b.part}` : ""}`,
-        kind: b.mode === "batch" ? `Batch of ${b.size}` : "Single video",
+        kind: b.mode === "batch" ? `Batch of ${b.size}` : b.mode === "lyric" ? "Lyric video" : "Single video",
         at: b.createdAt.toISOString(),
       })),
     sources,

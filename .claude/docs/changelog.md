@@ -2,6 +2,10 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 7 Dec 2026 (v0.5.0): lyric video
+
+- **Lyric video** (asked for by a friend of the artist): a library video, a song, both start points and a caption style, rendered as one video of the whole song (or until the footage ends). See Build status. Tested: `lyricLength` in `src/lib/lyric-video.test.ts` (ends with the song, with the footage, the 15-minute cap, starts past the end, under 3 s) and the route's 400s in `lyric-video-route.test.ts`.
+
 ## 7 Dec 2026 (v0.4.1): one-command install on Linux
 
 - **Installer stopped with "line 45: unbound variable"** (reported from a Linux install): `say "Downloading the app into $DIR…"` under `set -u`; in a non-UTF-8 locale bash reads the bytes of "…" as part of the name `DIR…`. Reproduced with `LC_ALL=en_US.ISO-8859-1`. Variables are now written `${NAME}` and the text uses "...". The script was also Mac-only (it refused Linux at line 22), so it became `scripts/install.sh` for macOS and Linux (see Build status); `install-mac.sh` runs it. Tested: `src/lib/install-script.test.ts` (the old line 45 fails its check; the new script installs, updates and refuses a folder with other files against stand-ins, in an ISO-8859-1 locale). Not run against real Docker on Linux.

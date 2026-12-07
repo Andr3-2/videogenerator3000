@@ -80,7 +80,7 @@ function run(
  * ffmpeg starting `atS` seconds into `input`: jumping there first, and if that fails (a video with too few keyframes,
  * like a screencast), decoding from the start instead (src/lib/ffmpeg-seek.ts).
  */
-async function runSeeking(args: string[], input: string, atS: number, onLine?: (line: string) => void, signal?: AbortSignal) {
+export async function runSeeking(args: string[], input: string, atS: number, onLine?: (line: string) => void, signal?: AbortSignal) {
   try {
     return await run("ffmpeg", withSeek(args, input, atS, "jump"), onLine, undefined, signal);
   } catch (err) {

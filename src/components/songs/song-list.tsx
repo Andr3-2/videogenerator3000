@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, Search, Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Clapperboard, Plus, Search, Upload } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { AnalysisProgress, StatusBadge, isBusy, type AnalysisStatus } from "./status-badge";
@@ -72,9 +72,14 @@ export function SongList() {
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight">Songs</h1>
-        <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
-          <Plus aria-hidden /> {uploading ? "Uploading…" : "New song"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/lyric-video" className={buttonVariants({ variant: "outline" })}>
+            <Clapperboard aria-hidden /> Lyric video
+          </Link>
+          <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
+            <Plus aria-hidden /> {uploading ? "Uploading…" : "New song"}
+          </Button>
+        </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex w-full max-w-[32rem] flex-wrap items-center justify-end gap-2">

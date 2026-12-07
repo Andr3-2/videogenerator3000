@@ -9,6 +9,9 @@ import { withDefaults } from "../src/lib/caption-settings";
 import { FALLBACK_FONT, fontInfo } from "../src/lib/fonts";
 import { DATA_DIR, dirs } from "../src/lib/storage";
 import type { CaptionVideoProps } from "../src/remotion/caption-video";
+import { ffmpegFilter } from "../src/lib/clip-framing";
+import { backgroundFile } from "../src/lib/lyric-video-files";
+import { ClipStopped, runSeeking } from "./clips";
 
 // The worker reaches the web app over the Docker network for audio and fonts.
 const APP_URL = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -84,7 +87,7 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
         .where(and(inArray(schema.clips.id, clipIds), eq(schema.clips.status, "done")))
     : [];
   const readyIds = new Set(ready.map((r) => r.id));
-  const clips = video.spec.cuts
+  let clips = video.spec.cuts
     .filter((c) => readyIds.has(c.clipId))
     .map((c) => ({
       src: `${APP_URL}/api/clips/${c.clipId}/file`,
@@ -92,6 +95,9 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
       toMs: c.toMs,
       offsetMs: c.clipOffsetMs,
     }));
+  // A lyric video: one stretch of a library video is the whole background, made vertical first (below).
+  const background = video.spec.background;
+  if (background) clips = [{ src: `${APP_URL}/api/videos/${videoId}/background`, fromMs: 0, toMs: video.spec.durationMs, offsetMs: 0 }];
 
   const inputProps: CaptionVideoProps = {
     words: songWords.map((w) => ({
@@ -110,21 +116,13 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
     clips,
   };
 
-  const url = await serveUrl();
-  const props = inputProps as unknown as Record<string, unknown>;
-  const browserExecutable = process.env.REMOTION_BROWSER || null;
-  const composition = await selectComposition({
-    serveUrl: url,
-    id: "CaptionVideo",
-    inputProps: props,
-    browserExecutable,
-  });
-
   await mkdir(dirs.renders, { recursive: true });
   const finalPath = path.join(dirs.renders, `${videoId}.mp4`);
   const partPath = `${finalPath}.part.mp4`;
+  const bgPath = backgroundFile(videoId);
   // Every 2 s, check the video still exists and isn't paused: cancelling a batch deletes it, pausing one marks it.
   const { cancelSignal, cancel } = makeCancelSignal();
+  const bgStop = new AbortController();
   let cancelled: RenderCancelled["reason"] | null = null;
   const watch = setInterval(async () => {
     const still = await db.query.videos
@@ -137,36 +135,85 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
     if (reason && !cancelled) {
       cancelled = reason;
       cancel();
+      bgStop.abort();
     }
   }, 2000);
+  // With a background to make, that's the first 30% of the progress.
+  const share = background ? 0.3 : 0;
   try {
-    await renderMedia({
-      serveUrl: url,
-      composition,
-      inputProps: props,
-      codec: "h264",
-      crf: 20,
-      audioCodec: "aac",
-      outputLocation: partPath,
-      browserExecutable,
-      // Leave some CPU for the rest of the PC.
-      concurrency: Number(process.env.RENDER_CONCURRENCY) || "50%",
-      onProgress: ({ progress }) => onProgress(progress),
-      cancelSignal,
-    });
+    if (background) await makeBackground(background, video.spec.durationMs, bgPath, (p) => onProgress(p * share), bgStop.signal);
+    return await renderWith(inputProps, finalPath, partPath, (p) => onProgress(share + p * (1 - share)), cancelSignal, () => cancelled);
   } catch (err) {
-    if (cancelled) {
+    if (cancelled || err instanceof ClipStopped) {
       await rm(partPath, { force: true });
-      throw new RenderCancelled(cancelled);
+      throw new RenderCancelled(cancelled ?? "deleted");
     }
     throw err;
   } finally {
     clearInterval(watch);
+    await rm(bgPath, { force: true });
+    await rm(`${bgPath}.part.mp4`, { force: true });
   }
-  if (cancelled) {
-    await rm(partPath, { force: true });
-    throw new RenderCancelled(cancelled);
-  }
+}
+
+/** The lyric video's background: `durationMs` of the library video from `fromMs`, framed like it (crop or blur), 1080 x 1920. */
+async function makeBackground(bg: { sourceId: string; fromMs: number }, durationMs: number, out: string, onProgress: (p: number) => void, signal: AbortSignal) {
+  const source = await db.query.clips.findFirst({ where: eq(schema.clips.id, bg.sourceId) });
+  if (!source?.originalPath) throw new Error("The background video was deleted from the library.");
+  const original = path.join(DATA_DIR, source.originalPath);
+  await runSeeking(
+    [
+      "-y", "-v", "error", "-progress", "pipe:1", "-nostats",
+      "-i", original, "-t", String(durationMs / 1000),
+      "-filter_complex", ffmpegFilter(source), "-map", "[v]", "-an",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "30", "-movflags", "+faststart",
+      `${out}.part.mp4`,
+    ],
+    original,
+    bg.fromMs / 1000,
+    (line) => {
+      const m = line.match(/^out_time_us=(\d+)/);
+      if (m) onProgress(Math.min(Number(m[1]) / 1000 / durationMs, 1));
+    },
+    signal,
+  );
+  await rename(`${out}.part.mp4`, out);
+}
+
+async function renderWith(
+  inputProps: CaptionVideoProps,
+  finalPath: string,
+  partPath: string,
+  onProgress: (p: number) => void,
+  cancelSignal: ReturnType<typeof makeCancelSignal>["cancelSignal"],
+  cancelledBy: () => RenderCancelled["reason"] | null,
+) {
+  const url = await serveUrl();
+  const props = inputProps as unknown as Record<string, unknown>;
+  const browserExecutable = process.env.REMOTION_BROWSER || null;
+  const composition = await selectComposition({
+    serveUrl: url,
+    id: "CaptionVideo",
+    inputProps: props,
+    browserExecutable,
+  });
+
+  await renderMedia({
+    serveUrl: url,
+    composition,
+    inputProps: props,
+    codec: "h264",
+    crf: 20,
+    audioCodec: "aac",
+    outputLocation: partPath,
+    browserExecutable,
+    // Leave some CPU for the rest of the PC.
+    concurrency: Number(process.env.RENDER_CONCURRENCY) || "50%",
+    onProgress: ({ progress }) => onProgress(progress),
+    cancelSignal,
+  });
+  // Stopped (deleted or paused) after the last frame: the caller throws RenderCancelled.
+  if (cancelledBy()) throw new ClipStopped();
   await rename(partPath, finalPath); // only a finished file gets the real name
   return path.relative(DATA_DIR, finalPath);
 }
