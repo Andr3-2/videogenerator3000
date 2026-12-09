@@ -1,6 +1,7 @@
 "use client";
 
 import { Flag, FlagOff, Maximize2, Pause, Play, Scan, ZoomIn, ZoomOut } from "lucide-react";
+import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CLIP_MAX_MS, CLIP_MIN_MS } from "@/lib/clip-framing";
@@ -36,6 +37,7 @@ function tickStep(span: number) {
  */
 export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: string; lengthMs: number; value: Trim; onChange: (v: Trim) => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  usePauseWhenHidden(video);
   const track = useRef<HTMLDivElement>(null);
   const overview = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(value.start);

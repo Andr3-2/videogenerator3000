@@ -12,6 +12,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { isStopped } from "@/lib/download-control";
 import { clipAction, DownloadControls } from "./download-controls";
+import { MediaControls } from "@/components/media-controls";
+import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { formatMs } from "@/lib/utils";
 import { busy, ClipCard, OpenClipDialog, type Clip } from "./clip-library";
@@ -352,17 +354,21 @@ function OriginalPreview({ source }: { source: Source }) {
   usePauseWhenHidden(ref);
   const w = source.originalWidth ?? 16;
   const h = source.originalHeight ?? 9;
+  // Space and the arrows stay with the clip dialog's player, which opens over this page.
   return (
-    <video
-      ref={ref}
-      src={`/api/clips/${source.id}/original`}
-      controls
-      muted
-      playsInline
-      preload="metadata"
-      className="max-h-80 w-full max-w-md self-start rounded-lg border bg-black object-contain"
-      style={{ aspectRatio: `${w} / ${h}` }}
-    />
+    <div className="flex w-full max-w-md flex-col gap-2 self-start">
+      <PlayerSurface target={ref} keyboard={false} className="cursor-pointer overflow-hidden rounded-lg border bg-black">
+        <video
+          ref={ref}
+          src={`/api/clips/${source.id}/original`}
+          playsInline
+          preload="metadata"
+          className="block max-h-80 w-full object-contain"
+          style={{ aspectRatio: `${w} / ${h}` }}
+        />
+      </PlayerSurface>
+      <MediaControls target={ref} />
+    </div>
   );
 }
 

@@ -1,9 +1,10 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
-import { Magnet, Minus, Pause, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from "lucide-react";
+import { Magnet, Minus, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLoadedFont } from "@/components/captions/caption-preview";
+import { MediaControls } from "@/components/media-controls";
 import { PlayerSurface } from "@/components/player-surface";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -123,7 +124,6 @@ export function LyricTimeline({
   const playerRef = useRef<PlayerRef>(null);
   usePauseWhenHidden(playerRef);
   useLoadedFont(font);
-  const [playing, setPlaying] = useState(false);
   // The playhead follows the player every frame without redrawing the editor: the line, the time and the scrolling are
   // moved directly (placePlayhead). `stillFrame` (state) changes only when the player stops, seeks or enters another
   // piece, for the buttons that depend on where the playhead is.
@@ -188,17 +188,11 @@ export function LyricTimeline({
     const p = playerRef.current;
     if (!p) return;
     const onFrame = (e: { detail: { frame: number } }) => moveToFrame(e.detail.frame);
-    const onPlay = () => setPlaying(true);
-    const onPause = () => {
-      setPlaying(false);
-      setStillFrame(frameNow.current);
-    };
+    const onPause = () => setStillFrame(frameNow.current);
     p.addEventListener("frameupdate", onFrame);
-    p.addEventListener("play", onPlay);
     p.addEventListener("pause", onPause);
     return () => {
       p.removeEventListener("frameupdate", onFrame);
-      p.removeEventListener("play", onPlay);
       p.removeEventListener("pause", onPause);
     };
   }, [ready, moveToFrame]);
@@ -366,12 +360,11 @@ export function LyricTimeline({
               acknowledgeRemotionLicense
             />
           </PlayerSurface>
-          <div className="flex items-center gap-2 text-sm tabular-nums">
-            <Button size="icon" className="rounded-full" aria-label={playing ? "Pause" : "Play"} onClick={() => playerRef.current?.toggle()}>
-              {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-            </Button>
-<span ref={playheadTime} /> <span className="text-muted-foreground">in the song</span>
-          </div>
+          <MediaControls target={playerRef} durationMs={(durationInFrames / FRAME.fps) * 1000} timeline={false} className="w-[270px] text-sm">
+            <span className="ml-1">
+              <span ref={playheadTime} /> <span className="text-muted-foreground">in the song</span>
+            </span>
+          </MediaControls>
           <p className="max-w-[270px] text-center text-xs text-muted-foreground">The preview fills the frame; the render frames the footage as set in the Library.</p>
         </div>
 

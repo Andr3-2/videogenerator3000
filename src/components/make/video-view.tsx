@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { OverlayControls, PlatformOverlay } from "@/components/captions/platform-overlay";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { PlatformId } from "@/lib/platforms";
+import { MediaControls } from "@/components/media-controls";
 import { PlayerSurface } from "@/components/player-surface";
 import { PostDialog } from "@/components/posting/post-dialog";
 import { PostItem, type PostRow } from "@/components/posting/post-items";
@@ -139,13 +140,13 @@ export function VideoView({ id }: { id: string }) {
                 nextLabel="Next video"
               >
                 {/* The overlay is drawn over the player only; it is not in the MP4. */}
-                <video ref={videoRef} src={`/api/videos/${id}/file`} className="block aspect-[9/16] w-full" autoPlay loop playsInline controls={!platform} />
+                <video ref={videoRef} src={`/api/videos/${id}/file`} className="block aspect-[9/16] w-full" autoPlay loop playsInline />
                 <PlatformOverlay platform={platform} zones={zones} />
               </PlayerSurface>
+              <MediaControls target={videoRef} className="mx-auto max-w-[360px]" />
               <p className="text-center text-xs text-muted-foreground">
                 {video.count > 1 && `Video ${video.position} of ${video.count} · ← → to move between them · `}
-                Click or Space to pause, scroll on the video for volume
-                {platform ? ". Choose “No overlay” for the player controls." : "."}
+                Click or Space to pause, scroll on the video for volume.
               </p>
             </>
           ) : video.status === "failed" ? (

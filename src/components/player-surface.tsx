@@ -2,56 +2,11 @@
 
 import { ChevronLeft, ChevronRight, Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { mediaControl, type MediaTarget } from "@/lib/media-target";
 import { cn } from "@/lib/utils";
 
-/** Remotion's player (only the parts used here). */
-type RemotionLike = {
-  getCurrentFrame: () => number;
-  seekTo: (frame: number) => void;
-  isPlaying: () => boolean;
-  play: () => void;
-  pause: () => void;
-  getVolume: () => number;
-  setVolume: (v: number) => void;
-  isMuted: () => boolean;
-  mute: () => void;
-  unmute: () => void;
-};
-type Target = HTMLMediaElement | RemotionLike;
-
-const FPS = 30; // the composition's frame rate (FRAME.fps)
-
-/** Play, pause, seek and volume for an HTML <video>/<audio> or Remotion's player, read when an event happens. */
-function control(t: Target | null) {
-  if (!t) return null;
-  if (t instanceof HTMLMediaElement) {
-    return {
-      seekBy: (sec: number) => {
-        t.currentTime = Math.min(Math.max(t.currentTime + sec, 0), Number.isFinite(t.duration) ? t.duration : Infinity);
-      },
-      isPlaying: () => !t.paused && !t.ended,
-      play: () => void t.play().catch(() => undefined),
-      pause: () => t.pause(),
-      getVolume: () => (t.muted ? 0 : t.volume),
-      setVolume: (v: number) => {
-        t.volume = v;
-        t.muted = v <= 0;
-      },
-    };
-  }
-  return {
-    seekBy: (sec: number) => t.seekTo(Math.max(0, t.getCurrentFrame() + Math.round(sec * FPS))),
-    isPlaying: () => t.isPlaying(),
-    play: () => t.play(),
-    pause: () => t.pause(),
-    getVolume: () => (t.isMuted() ? 0 : t.getVolume()),
-    setVolume: (v: number) => {
-      t.setVolume(v);
-      if (v > 0) t.unmute();
-      else t.mute();
-    },
-  };
-}
+type Target = MediaTarget;
+const control = (t: Target | null) => mediaControl(t);
 
 /** Keys typed into these shouldn't control a player: text fields, and a <video> showing its own controls. */
 export function isTyping(target: EventTarget | null) {

@@ -25,6 +25,8 @@ services:
     environment:
       # The renderer fetches the song audio and caption fonts from the web app.
       APP_URL: http://web:3000
+      # "video" lets ffmpeg use the card's video encoder (NVENC); without a usable GPU the worker encodes on the CPU.
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
     volumes:
       - vgdata:/data
       # Clips dropped in this folder are imported into the Library (read-only: originals are never touched).
@@ -32,6 +34,14 @@ services:
     depends_on:
       - web
     restart: unless-stopped
+    # The NVIDIA card encodes videos (renders, clip conversions) much faster than the CPU (src/lib/video-encoder.ts).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu, video]
 
   analyzer:
     build: ./analyzer

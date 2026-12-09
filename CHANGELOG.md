@@ -4,6 +4,17 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.6.2 — 2026-12-09
+
+### New
+- One player everywhere (songs, videos, clips, caption previews, lyric videos): back 5 s, play/pause, forward 5 s, a timeline to jump anywhere, and the time. The song page's player also has a volume control.
+- "Make a lyric video" in a clip's window takes you straight to picking the song and caption for that video.
+- Videos render faster on an NVIDIA graphics card, which now encodes the final video. Without one (or if it fails) the computer's processor does it, as before.
+
+### Fixed
+- Clips play with their sound in the Library.
+- The song you play over a stock video, and the cut and trim previews, stop when you leave the page.
+
 ## 0.6.1 — 2026-12-09
 
 ### New

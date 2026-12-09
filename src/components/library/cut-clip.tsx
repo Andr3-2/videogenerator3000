@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, Scissors } from "lucide-react";
+import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { useRef, useState } from "react";
 import { Segmented } from "@/components/captions/controls";
 import { TimeInput } from "@/components/time-input";
@@ -21,6 +22,7 @@ export function CutClip({ clip, onBack, onDone }: { clip: Clip; onBack: () => vo
   const [make, setMake] = useState<"several" | "one">("several");
   const [one, setOne] = useState<Trim>({ start: 0, end: Math.min(clip.originalDurationMs ?? 10_000, 10_000) });
   const video = useRef<HTMLVideoElement>(null);
+  usePauseWhenHidden(video);
   const [lengthMs, setLengthMs] = useState<number | null>(clip.originalDurationMs);
   const [playable, setPlayable] = useState(true);
   const [startS, setStartS] = useState(0);

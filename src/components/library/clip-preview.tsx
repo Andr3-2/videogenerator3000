@@ -8,9 +8,10 @@ import type { Trim } from "./trim-editor";
 // part's start once loaded, and the loop below keeps it inside the part.
 
 /**
- * A live preview of unsaved trim and crop changes: the clip's original, played at 9:16 with the chosen crop (or over
- * blurred edges) and looping the chosen part. Uses the same box as the conversion (cropBox), so it shows what saving
- * will make. `video` is the element PlayerSurface controls (click / Space / wheel).
+ * The clip as it will be, from its original (with sound): played at 9:16 with the chosen crop (or over blurred edges)
+ * and looping the chosen part, so unsaved trim and crop changes show straight away. Uses the same box as the
+ * conversion (cropBox), so it shows what saving will make. `video` is the element PlayerSurface controls
+ * (click / Space / wheel).
  */
 export function ClipPreview({
   clipId,
@@ -19,6 +20,7 @@ export function ClipPreview({
   framing,
   trim,
   video,
+  unsaved = false,
   className,
 }: {
   clipId: string;
@@ -27,6 +29,8 @@ export function ClipPreview({
   framing: Framing;
   trim: Trim;
   video: React.RefObject<HTMLVideoElement | null>;
+  /** Labels it "Preview · not saved". */
+  unsaved?: boolean;
   className?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -55,6 +59,16 @@ export function ClipPreview({
     return () => cancelAnimationFrame(raf);
   }, [video, crop]);
 
+  /** Jump to the part and play with sound; if the browser won't allow sound before a click, play muted. */
+  const start = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    const v = e.currentTarget;
+    v.currentTime = latest.current.start / 1000;
+    v.play().catch(() => {
+      v.muted = true;
+      v.play().catch(() => undefined);
+    });
+  };
+
   const box = cropBox(width, height, framing);
   return (
     <div className={className} style={{ position: "relative", overflow: "hidden", background: "black" }}>
@@ -62,9 +76,7 @@ export function ClipPreview({
         <video
           ref={video}
           src={`/api/clips/${clipId}/original`}
-          onLoadedMetadata={(e) => (e.currentTarget.currentTime = latest.current.start / 1000)}
-          autoPlay
-          muted
+          onLoadedMetadata={start}
           playsInline
           className="absolute max-w-none"
           // The box fills the frame: scale the video up by 1/box and shift it so the box sits at the top left.
@@ -73,18 +85,12 @@ export function ClipPreview({
       ) : (
         <>
           <canvas ref={canvas} width={108} height={192} aria-hidden className="absolute inset-0 size-full scale-110 blur-xl brightness-90" />
-          <video
-            ref={video}
-            src={`/api/clips/${clipId}/original`}
-            onLoadedMetadata={(e) => (e.currentTarget.currentTime = latest.current.start / 1000)}
-            autoPlay
-            muted
-            playsInline
-            className="absolute inset-0 size-full object-contain"
-          />
+          <video ref={video} src={`/api/clips/${clipId}/original`} onLoadedMetadata={start} playsInline className="absolute inset-0 size-full object-contain" />
         </>
       )}
-      <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white">Preview · not saved</span>
+      {unsaved && (
+        <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white">Preview · not saved</span>
+      )}
     </div>
   );
 }

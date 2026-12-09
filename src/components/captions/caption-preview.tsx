@@ -5,9 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CaptionFont, CaptionSettings } from "@/lib/caption-settings";
 import type { PlatformId } from "@/lib/platforms";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
-import { cn, formatMs } from "@/lib/utils";
-import { Pause, Play } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { MediaControls } from "@/components/media-controls";
 import { CaptionVideo, type ClipShot } from "@/remotion/caption-video";
 import { FRAME, sampleWords, type CaptionWord } from "@/remotion/timeline";
 import { PlayerSurface } from "@/components/player-surface";
@@ -95,7 +94,12 @@ export function CaptionPreview({
         />
         <PlatformOverlay platform={platform} zones={zones} />
       </PlayerSurface>
-      <SeekBar player={playerRef} durationInFrames={durationInFrames} songStartMs={source.audioSrc ? source.audioStartMs : null} />
+      <MediaControls
+        target={playerRef}
+        durationMs={(durationInFrames / FRAME.fps) * 1000}
+        offsetMs={source.audioSrc ? source.audioStartMs : null}
+        className="mx-auto max-w-[360px]"
+      />
     </div>
   );
 }
@@ -121,55 +125,4 @@ export function useLoadedFont(font: CaptionFont) {
     };
   }, [font.family, font.url]);
   return ready;
-}
-
-/**
- * Under the preview (the platform overlay covers the player's own): play/pause, where it is, and a bar to jump
- * anywhere. With a song, it also says where that is in the song.
- */
-function SeekBar({ player, durationInFrames, songStartMs }: { player: React.RefObject<PlayerRef | null>; durationInFrames: number; songStartMs: number | null }) {
-  const [frame, setFrame] = useState(0);
-  // The preview starts playing on its own (autoPlay); its events keep this right from then on.
-  const [playing, setPlaying] = useState(true);
-  useEffect(() => {
-    const p = player.current;
-    if (!p) return;
-    const onFrame = (e: { detail: { frame: number } }) => setFrame(e.detail.frame);
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
-    p.addEventListener("frameupdate", onFrame);
-    p.addEventListener("play", onPlay);
-    p.addEventListener("pause", onPause);
-    return () => {
-      p.removeEventListener("frameupdate", onFrame);
-      p.removeEventListener("play", onPlay);
-      p.removeEventListener("pause", onPause);
-    };
-  }, [player]);
-  const ms = (frame / FRAME.fps) * 1000;
-  const total = (durationInFrames / FRAME.fps) * 1000;
-  return (
-    <div className="mx-auto flex w-full max-w-[360px] items-center gap-2 text-xs tabular-nums">
-      <Button size="icon" variant="outline" className="size-8 shrink-0" aria-label={playing ? "Pause" : "Play"} onClick={() => player.current?.toggle()}>
-        {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-      </Button>
-      <input
-        type="range"
-        aria-label="Position in the preview"
-        min={0}
-        max={Math.max(durationInFrames - 1, 0)}
-        step={1}
-        value={Math.min(frame, durationInFrames - 1)}
-        onChange={(e) => {
-          const f = Number(e.target.value);
-          player.current?.seekTo(f);
-          setFrame(f);
-        }}
-        className="min-w-0 flex-1 accent-primary"
-      />
-      <span className="shrink-0 text-muted-foreground" title={songStartMs !== null ? `${formatMs(songStartMs + ms)} in the song` : undefined}>
-        {formatMs(ms)} / {formatMs(total)}
-      </span>
-    </div>
-  );
 }

@@ -18,6 +18,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { type LineTime, LYRICS_FILE_MAX_BYTES, LYRICS_FILE_TYPES, lyricsFromFile, shiftTimes, timedLyricsFromFile } from "@/lib/lyrics-file";
 import { parseLyrics, toggleEmphasis } from "@/lib/lyrics";
+import { MediaControls } from "@/components/media-controls";
 import { useMediaShortcuts } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
@@ -269,7 +270,8 @@ export function SongEditor({ id }: { id: string }) {
       )}
 
       <div className="flex flex-col gap-1.5">
-        <audio ref={audioRef} controls preload="metadata" src={`/api/songs/${id}/audio`} className="w-full" />
+        <audio ref={audioRef} preload="metadata" src={`/api/songs/${id}/audio`} />
+        <MediaControls target={audioRef} volume />
         {song.analysisStatus === "ready" && (
           <p className="text-sm text-muted-foreground">
             Ready: {song.words.length} words timed, {song.beats?.beatCount ?? 0} beats found.

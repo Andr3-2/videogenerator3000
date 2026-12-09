@@ -2,6 +2,14 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 9 Dec 2026 (v0.6.2): GPU encoding, one player bar, clips with sound
+
+- **GPU encoding** of the final render (NVENC through Remotion's `hardwareAcceleration` and an `ffmpegOverride` with constant-quality options; `video-encoder.test.ts`), with a CPU retry and `VIDEO_ENCODER`. Measured on the RTX 3060, 27 s video: 59–61 s instead of 65–72 s. Clip conversions and backgrounds tried on NVENC too: no faster, ~50% bigger files, so left on the CPU.
+- **Player bar** (`MediaControls`) for HTML media and Remotion's player via `mediaControl` (`media-target.test.ts`). In headless Edge: source page +5 s moved 1.5 → 6.9 s with sound; the clip dialog played the original unmuted, timeline 0:02 / 0:15 of the clip's part; song and video pages played and skipped.
+- **"Audio keeps playing when leaving"**: the song, video, lyric-video and batch pages already paused on leaving (checked in Edge); the stock browser's song audio and preview, the cut and trim editors had no `usePauseWhenHidden`, now added.
+- **Clip preview without sound**: the converted clips are made with `-an`; the dialog now always plays the original (ClipPreview, unmuted, muted fallback if autoplay with sound is refused).
+- **Clip → lyric video**: "Make a lyric video" saves, then opens `/lyric-video?source=` (the parent for a piece). Checked in Edge: lands on the song step with the source picked.
+
 ## 9 Dec 2026 (v0.6.1): timing from lyrics files, lyric video by steps and only where there's footage
 
 - **Lyric video rendered the whole song**, with the plain background wherever the footage didn't reach. The video now covers `footageSpan` (first piece's start to last piece's end; `lyric-video.test.ts`); the timeline still shows the whole song, shading what's left out. The start/end inputs are gone.

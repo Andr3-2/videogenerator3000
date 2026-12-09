@@ -16,3 +16,6 @@ services:
       ANALYZER_THREADS: ${ANALYZER_CPUS:-8}
     cpus: ${ANALYZER_CPUS:-8}
     deploy: !reset {}
+  worker:
+    # No NVIDIA card: the worker encodes videos on the CPU (it notices on its own, too).
+    deploy: !reset {}

@@ -12,7 +12,9 @@ import type { CaptionVideoProps } from "../src/remotion/caption-video";
 import { ffmpegFilter, pieceFilter } from "../src/lib/clip-framing";
 import { backgroundShots, type LyricPiece } from "../src/lib/lyric-video";
 import { backgroundFile } from "../src/lib/lyric-video-files";
+import { h264Args, remotionEncoding } from "../src/lib/video-encoder";
 import { ClipStopped, run, runSeeking } from "./clips";
+import { withEncoder } from "./encoder";
 
 // The worker reaches the web app over the Docker network for audio and fonts.
 const APP_URL = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -172,7 +174,9 @@ async function makeBackground(sourceId: string, pieces: LyricPiece[], out: strin
     const m = line.match(/^out_time_us=(\d+)/);
     if (m) onProgress(Math.min(Number(m[1]) / 1000 / totalMs, 1));
   };
-  const encode = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "30", "-movflags", "+faststart", `${out}.part.mp4`];
+  // On the CPU even with the card: decoding the original and framing it take the time here, so NVENC isn't faster,
+  // and its files are bigger (measured, src/lib/video-encoder.ts).
+  const encode = ["-an", ...h264Args("cpu", 20), "-g", "30", "-movflags", "+faststart", `${out}.part.mp4`];
   if (pieces.length === 1) {
     const [p] = pieces;
     await runSeeking(
@@ -208,20 +212,25 @@ async function renderWith(
     browserExecutable,
   });
 
-  await renderMedia({
-    serveUrl: url,
-    composition,
-    inputProps: props,
-    codec: "h264",
-    crf: 20,
-    audioCodec: "aac",
-    outputLocation: partPath,
-    browserExecutable,
-    // Leave some CPU for the rest of the PC.
-    concurrency: Number(process.env.RENDER_CONCURRENCY) || "50%",
-    onProgress: ({ progress }) => onProgress(progress),
-    cancelSignal,
-  });
+  // On the NVIDIA card when there is one (src/lib/video-encoder.ts): the CPU is then left to draw the frames.
+  await withEncoder(
+    (encoder) =>
+      renderMedia({
+        serveUrl: url,
+        composition,
+        inputProps: props,
+        codec: "h264",
+        ...remotionEncoding(encoder, 20),
+        audioCodec: "aac",
+        outputLocation: partPath,
+        browserExecutable,
+        // Leave some CPU for the rest of the PC.
+        concurrency: Number(process.env.RENDER_CONCURRENCY) || "50%",
+        onProgress: ({ progress }) => onProgress(progress),
+        cancelSignal,
+      }),
+    (err) => err instanceof ClipStopped || cancelledBy() !== null,
+  );
   // Stopped (deleted or paused) after the last frame: the caller throws RenderCancelled.
   if (cancelledBy()) throw new ClipStopped();
   await rename(partPath, finalPath); // only a finished file gets the real name

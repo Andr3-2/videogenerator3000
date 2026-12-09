@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ExternalLink, KeyRound, Link2, Search, TriangleAlert } from "lucide-react";
+import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Segmented } from "@/components/captions/controls";
@@ -317,6 +318,8 @@ function StockDialog({
   const tooLong = partS * 1000 > MAX_SOURCE_MS;
   const audio = useRef<HTMLAudioElement>(null);
   const clipVideo = useRef<HTMLVideoElement>(null);
+  usePauseWhenHidden(audio);
+  usePauseWhenHidden(clipVideo);
 
   useEffect(() => {
     const t = setTimeout(async () => {

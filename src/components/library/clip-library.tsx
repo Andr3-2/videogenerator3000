@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronLeft, ChevronRight, ExternalLink, FolderInput, Layers, Pause, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, ChevronLeft, Clapperboard, ChevronRight, ExternalLink, FolderInput, Layers, Pause, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { cn, formatMs } from "@/lib/utils";
+import { MediaControls } from "@/components/media-controls";
 import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { CutClip } from "./cut-clip";
@@ -407,6 +408,7 @@ function ClipDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [cutting, setCutting] = useState(false);
+  const router = useRouter();
   const clipVideo = useRef<HTMLVideoElement>(null);
   usePauseWhenHidden(clipVideo);
   const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
@@ -451,6 +453,12 @@ function ClipDialog({
     to();
   }
 
+  /** On to the lyric-video maker with this video picked (a piece uses the video it was cut from); saves changes first. */
+  async function makeLyricVideo() {
+    if (dirty && !(await persist())) return;
+    router.push(`/lyric-video?source=${clip.parentId ?? clip.id}`);
+  }
+
   async function remove() {
     const res = await fetch(`/api/clips/${clip.id}`, { method: "DELETE" });
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Could not delete the clip.");
@@ -469,16 +477,18 @@ function ClipDialog({
       <div className="flex flex-wrap items-start gap-6">
         {/* As tall as the window allows, at 9:16. */}
         {clip.status === "done" ? (
+          <div className="flex shrink-0 flex-col gap-2 self-start">
           <PlayerSurface
             target={clipVideo}
-            className="shrink-0 self-start"
+            className="shrink-0"
             onPrev={nav?.prev ? () => go(nav.prev) : undefined}
             onNext={nav?.next ? () => go(nav.next) : undefined}
             prevLabel="Previous clip"
             nextLabel="Next clip"
           >
-            {/* With unsaved trim or crop changes, a live preview of them; otherwise the clip as it is. */}
-            {reconvert && editable ? (
+            {/* Played from the original, with its sound (the converted clip is silent), looping the chosen part with the
+                chosen crop: unsaved trim or crop changes show straight away. Clips without an original play as they are. */}
+            {editable ? (
               <ClipPreview
                 clipId={clip.id}
                 width={clip.originalWidth!}
@@ -486,6 +496,7 @@ function ClipDialog({
                 framing={framing}
                 trim={trim}
                 video={clipVideo}
+                unsaved={reconvert}
                 className="block aspect-[9/16] h-[min(68vh,42rem)] max-w-[calc(100vw-4rem)] rounded-lg border"
               />
             ) : (
@@ -497,10 +508,11 @@ function ClipDialog({
                 muted
                 loop
                 playsInline
-                controls
               />
             )}
           </PlayerSurface>
+          <MediaControls target={clipVideo} range={editable ? trim : undefined} />
+          </div>
         ) : (
           <div className="flex aspect-[9/16] h-[min(68vh,42rem)] shrink-0 items-center justify-center self-start rounded-lg border bg-zinc-900 text-sm text-white/70">
             Not ready yet
@@ -617,6 +629,11 @@ function ClipDialog({
             <Button variant="ghost" onClick={() => setConfirmDelete(true)} disabled={clip.status === "running"}>
               <Trash2 aria-hidden /> Delete
             </Button>
+            {clip.status === "done" && !!(clip.parentId || clip.originalDurationMs || clip.durationMs) && (
+              <Button variant="outline" onClick={makeLyricVideo} disabled={saving} title={clip.parentId ? "Uses the video this clip was cut from" : undefined}>
+                <Clapperboard aria-hidden /> Make a lyric video
+              </Button>
+            )}
             {clip.status === "done" && !clip.parentId && (
               <Button variant="outline" onClick={() => setCutting(true)}>
                 <Scissors aria-hidden /> Cut into clips…
