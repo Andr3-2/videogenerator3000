@@ -36,7 +36,7 @@ def _run(kind: str, song_id: str, data: dict):
             out = pipeline.run_transcribe(song, progress)
             db.save_transcript(song_id, out["lyrics_text"], out["duration_ms"], out["vocals_path"], token)
         elif kind == "analyze":
-            out = pipeline.run_analyze(song, progress)
+            out = pipeline.run_analyze(song, progress, data.get("lineTimes"))
             db.save_analysis(
                 song_id, out["words"], out["beats_ms"], out["downbeats_ms"], out["bpm"], out["duration_ms"], out["vocals_path"], token
             )

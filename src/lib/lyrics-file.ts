@@ -44,6 +44,108 @@ export function lyricsFromFile(raw: string): string[] {
   return out.filter((l, i) => l && l !== out[i - 1]);
 }
 
+// ---------- The file's timing ("Use the file's timing") ----------
+// Subtitles time each cue, LRC each line's start. When the analyzer can't time the words well, the song can be timed
+// from these instead: the analyzer spreads each line's words over its time (analyzer/pipeline.py,
+// words_from_line_times).
+
+export type LineTime = { startMs: number; endMs: number };
+/** How long an LRC line lasts at most when the next line is far away (LRC only says when lines start). */
+export const LRC_LINE_MAX_MS = 8_000;
+
+/** "01:02:03,456", "02:03.456", "02:03" (SRT, WebVTT) to ms; NaN when it isn't a time. */
+function cueTime(t: string): number {
+  const m = t.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/);
+  if (!m) return NaN;
+  const [, h, min, sec, frac] = m;
+  return ((Number(h ?? 0) * 60 + Number(min)) * 60 + Number(sec)) * 1000 + (frac ? Number(frac.padEnd(3, "0")) : 0);
+}
+/** "[02:03.45]" to ms. */
+function lrcTime(tag: string): number {
+  const m = tag.match(/\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/);
+  return m ? (Number(m[1]) * 60 + Number(m[2])) * 1000 + (m[3] ? Number(m[3].padEnd(3, "0")) : 0) : NaN;
+}
+
+/**
+ * The lyric lines of a subtitle or LRC file with each line's time; null for a file without times (plain text).
+ * A cue of several rows shares its time between them by length. A line repeated straight after itself (karaoke files)
+ * becomes one line lasting both. LRC lines end where the next starts (an empty timed line ends the one before), at
+ * most LRC_LINE_MAX_MS later.
+ */
+export function timedLyricsFromFile(raw: string): { lines: string[]; times: LineTime[] } | null {
+  const text = raw.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  const rows = text.split("\n");
+  const entries: { text: string; startMs: number; endMs: number }[] = [];
+  if (rows.some((l) => TIMECODE.test(l))) {
+    for (const block of text.split(/\n\s*\n/)) {
+      const r = block
+        .split("\n")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      if (!r.length || /^(WEBVTT|NOTE|STYLE|REGION)\b/.test(r[0])) continue;
+      const at = r.findIndex((x) => TIMECODE.test(x));
+      if (at < 0) continue;
+      const [from, to = ""] = r[at].split("-->");
+      const start = cueTime(from);
+      const end = cueTime(to.trim().split(/\s+/)[0]); // WebVTT cue settings may follow the end time
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+      const parts = r
+        .slice(at + 1)
+        .map(clean)
+        .filter(Boolean);
+      const total = parts.reduce((n, p) => n + p.length, 0);
+      let t = start;
+      for (const p of parts) {
+        const len = ((end - start) * p.length) / total;
+        entries.push({ text: p, startMs: Math.round(t), endMs: Math.round(t + len) });
+        t += len;
+      }
+    }
+  } else if (rows.some((l) => LRC_TIME.test(l.trim()) && l.trim().startsWith("["))) {
+    const marks: { text: string; at: number }[] = [];
+    for (const l of rows) {
+      const line = l.trim();
+      if (LRC_META.test(line)) continue;
+      const words = clean(line.replace(LRC_TIMES, ""));
+      for (const tag of line.match(LRC_TIMES) ?? []) {
+        const at = lrcTime(tag);
+        if (Number.isFinite(at)) marks.push({ text: words, at });
+      }
+    }
+    marks.sort((a, b) => a.at - b.at);
+    marks.forEach((m, i) => {
+      if (!m.text) return; // an empty timed line only marks where the one before ends
+      const next = marks[i + 1]?.at ?? Infinity;
+      entries.push({ text: m.text, startMs: m.at, endMs: Math.min(next, m.at + LRC_LINE_MAX_MS) });
+    });
+  } else {
+    return null;
+  }
+  const merged: typeof entries = [];
+  for (const e of entries) {
+    const last = merged[merged.length - 1];
+    if (last && last.text === e.text && e.startMs - last.endMs < 1000) last.endMs = Math.max(last.endMs, e.endMs);
+    else merged.push({ ...e });
+  }
+  if (!merged.length) return null;
+  return { lines: merged.map((e) => e.text), times: merged.map(({ startMs, endMs }) => ({ startMs, endMs })) };
+}
+
+/** What's wrong with line times sent to "Analyse" for lyrics of `lineCount` lines, or null. */
+export function lineTimesProblem(lineCount: number, times: unknown): string | null {
+  if (!Array.isArray(times) || times.length !== lineCount) return "The file's times don't match the lyrics' lines: import the file again.";
+  for (const t of times) {
+    const ok = t && typeof t === "object" && Number.isInteger(t.startMs) && Number.isInteger(t.endMs) && t.startMs >= 0 && t.endMs > t.startMs && t.endMs < 24 * 3_600_000;
+    if (!ok) return "Some of the file's times aren't valid.";
+  }
+  return null;
+}
+
+/** The file's line times moved by `offsetMs` (a file timed to a video whose song starts earlier or later). */
+export function shiftTimes(times: LineTime[], offsetMs: number): LineTime[] {
+  return times.map((t) => ({ startMs: Math.max(Math.round(t.startMs + offsetMs), 0), endMs: Math.max(Math.round(t.endMs + offsetMs), 1) }));
+}
+
 // ---------- Export (the song page's "Export lyrics") ----------
 // One caption line per subtitle cue / LRC line, timed from the song's saved word timing (first word's start to last
 // word's end). Plain text needs no timing.

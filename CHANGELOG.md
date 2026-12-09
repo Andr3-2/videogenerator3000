@@ -4,6 +4,19 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.6.1 — 2026-12-09
+
+### New
+- Import a song's lyrics with their timing from a subtitle (.srt, .vtt) or synced lyrics (.lrc) file. Analyse then uses the file's times instead of listening for each word, for songs the analysis times badly. Shift the times if the file was made for a video where the song starts later.
+- Lyric videos go step by step: video, song, caption, then the timeline. Find the video by name or by its tags.
+
+### Changed
+- A lyric video now runs from the first piece of footage to the end of the last, instead of the whole song with a plain background where there's no footage.
+- After importing lyrics, the song page says they aren't saved yet and offers Save and analyse. Leaving the lyrics or closing the tab with unsaved lyrics asks first.
+
+### Fixed
+- Analysing a song no longer leaves a big unused instrumental file behind each time.
+
 ## 0.6.0 — 2026-12-09
 
 ### New

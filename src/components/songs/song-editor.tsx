@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { LYRICS_FILE_MAX_BYTES, LYRICS_FILE_TYPES, lyricsFromFile } from "@/lib/lyrics-file";
+import { type LineTime, LYRICS_FILE_MAX_BYTES, LYRICS_FILE_TYPES, lyricsFromFile, shiftTimes, timedLyricsFromFile } from "@/lib/lyrics-file";
 import { parseLyrics, toggleEmphasis } from "@/lib/lyrics";
 import { useMediaShortcuts } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
@@ -64,7 +64,15 @@ export function SongEditor({ id }: { id: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // An imported file waiting for "Replace" (the box already had lyrics).
-  const [imported, setImported] = useState<{ name: string; lines: string[] } | null>(null);
+  const [imported, setImported] = useState<{ name: string; lines: string[]; times?: LineTime[] } | null>(null);
+  // An imported subtitle or LRC file's line times, offered for Analyse instead of listening for the words (the
+  // analyzer can get the timing wrong); `shiftSeconds` moves them, for a file timed to a video.
+  const [fileTiming, setFileTiming] = useState<{ name: string; times: LineTime[] } | null>(null);
+  const [useFileTiming, setUseFileTiming] = useState(true);
+  const [shiftSeconds, setShiftSeconds] = useState("0");
+  // The file the box's unsaved lyrics came from (for the notice), and "leave the lyrics without saving?".
+  const [importedFrom, setImportedFrom] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const lastStatus = useRef<AnalysisStatus | null>(null);
   usePauseWhenHidden(audioRef);
   useMediaShortcuts(audioRef); // Space plays/pauses, ← / → jump 5 s
@@ -84,6 +92,14 @@ export function SongEditor({ id }: { id: string }) {
     return () => clearTimeout(t);
   }, [load]);
 
+  // Closing or reloading the tab with unsaved lyrics: the browser asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
   // Poll while the analyzer works on this song (a whole analysis, or re-aligning one line).
   useEffect(() => {
     const realigning = song?.realign && (song.realign.status === "queued" || song.realign.status === "running");
@@ -94,6 +110,8 @@ export function SongEditor({ id }: { id: string }) {
 
   const busy = song ? BUSY.includes(song.analysisStatus) : false;
   const words = useMemo(() => parseLyrics(text), [text]);
+  // The file's times fit while the box has as many lines as the file had (emphasis marks or fixed typos are fine).
+  const fileTimingFits = !!fileTiming && fileTiming.times.length === new Set(words.map((w) => w.lineIndex)).size;
   const lines = useMemo(() => {
     const out: { lineIndex: number; words: typeof words }[] = [];
     for (const w of words) {
@@ -133,6 +151,7 @@ export function SongEditor({ id }: { id: string }) {
       return false;
     }
     setDirty(false);
+    setImportedFrom(null);
     await load();
     return true;
   }
@@ -140,8 +159,16 @@ export function SongEditor({ id }: { id: string }) {
   async function run(kind: "transcribe" | "analyze") {
     setMessage(null);
     if (dirty && !(await patch({ lyricsText: text }))) return;
-    const res = await fetch(`/api/songs/${id}/${kind}`, { method: "POST" });
+    // Analyse with the imported file's line times (shifted as asked) instead of listening for each word.
+    const timed = kind === "analyze" && fileTiming && useFileTiming && fileTimingFits;
+    const res = await fetch(`/api/songs/${id}/${kind}`, {
+      method: "POST",
+      ...(timed
+        ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lineTimes: shiftTimes(fileTiming.times, Math.round((Number(shiftSeconds) || 0) * 1000)) }) }
+        : {}),
+    });
     if (!res.ok) setMessage((await res.json().catch(() => null))?.error ?? "Could not start.");
+    else if (kind === "analyze") setFileTiming(null);
     await load();
   }
 
@@ -149,16 +176,33 @@ export function SongEditor({ id }: { id: string }) {
   async function importFile(file: File) {
     setMessage(null);
     if (file.size > LYRICS_FILE_MAX_BYTES) return setMessage(`${file.name} is too big for a lyrics file.`);
-    const lines = lyricsFromFile(await file.text());
+    const raw = await file.text();
+    const timed = timedLyricsFromFile(raw);
+    const lines = timed?.lines ?? lyricsFromFile(raw);
     if (!lines.length) return setMessage(`No lyrics found in ${file.name}.`);
-    if (text.trim()) setImported({ name: file.name, lines });
-    else applyImport({ name: file.name, lines });
+    const found = { name: file.name, lines, times: timed?.times };
+    if (text.trim()) setImported(found);
+    else applyImport(found);
   }
-  function applyImport(file: { name: string; lines: string[] }) {
+  function applyImport(file: { name: string; lines: string[]; times?: LineTime[] }) {
     setText(file.lines.join("\n"));
     setDirty(true);
+    setImportedFrom(file.name);
     setImported(null);
-    toast({ title: `${file.lines.length} line${file.lines.length === 1 ? "" : "s"} imported from ${file.name}`, description: "Check them, then save the lyrics or analyse the song." });
+    setFileTiming(file.times ? { name: file.name, times: file.times } : null);
+    setUseFileTiming(Boolean(file.times));
+    setShiftSeconds("0");
+    toast({
+      title: `${file.lines.length} line${file.lines.length === 1 ? "" : "s"} imported from ${file.name}`,
+      description: file.times ? "With its times. Not saved yet: check them, then Save and analyse." : "Not saved yet: check them, then Save and analyse.",
+    });
+  }
+
+  function discardLyrics() {
+    setText(song?.lyricsText ?? "");
+    setDirty(false);
+    setImportedFrom(null);
+    setFileTiming(null);
   }
 
   function onToggle(lineIndex: number, wordIndex: number) {
@@ -190,7 +234,7 @@ export function SongEditor({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <LyricsExport song={song} />
           {song.analysisStatus === "ready" && (
-            <Button variant="outline" onClick={() => setEditing(!editing)}>
+            <Button variant="outline" onClick={() => (editing && dirty ? setLeaving(true) : setEditing(!editing))}>
               {editing ? <ListChecks aria-hidden /> : <Pencil aria-hidden />}
               {editing ? "Back to timing check" : "Edit lyrics or re-analyse"}
             </Button>
@@ -301,6 +345,63 @@ export function SongEditor({ id }: { id: string }) {
                   setDirty(true);
                 }}
               />
+              {dirty && !busy && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+                  <span className="min-w-0 flex-1">
+                    <strong>{importedFrom ? `Imported from ${importedFrom}: not saved yet.` : "Lyrics changed: not saved yet."}</strong>{" "}
+                    {song.words.length > 0
+                      ? "The song and its videos still use the old lyrics until you save them and analyse the song again (it times every word)."
+                      : "Save them, then analyse the song to time every word."}
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={discardLyrics}>
+                    Discard
+                  </Button>
+                  <Button size="sm" disabled={!hasLyrics} onClick={() => run("analyze")}>
+                    <AudioLines aria-hidden /> Save and analyse
+                  </Button>
+                </div>
+              )}
+              {fileTiming && !busy && (
+                <div className="flex flex-col gap-2 rounded-md border bg-secondary/40 px-3 py-2.5 text-sm">
+                  {fileTimingFits ? (
+                    <>
+                      <label className="flex cursor-pointer items-start gap-2">
+                        <input type="checkbox" checked={useFileTiming} onChange={(e) => setUseFileTiming(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+                        <span>
+                          <strong>Use the times in {fileTiming.name}</strong>
+                          <span className="block text-muted-foreground">
+                            Analyse times each line from the file instead of listening for the words: use it when the analysis gets the timing wrong. A
+                            line&apos;s words share its time; fix any line afterwards in the timing editor. The vocals and beats are still worked out.
+                          </span>
+                        </span>
+                      </label>
+                      {useFileTiming && (
+                        <label className="ml-6 flex flex-wrap items-center gap-2 text-muted-foreground">
+                          Shift the times by
+                          <input
+                            type="number"
+                            step={0.1}
+                            value={shiftSeconds}
+                            onChange={(e) => setShiftSeconds(e.target.value)}
+                            className="h-8 w-20 rounded-md border bg-background px-2 text-foreground tabular-nums"
+                            aria-label="Shift the file's times by, in seconds"
+                          />
+                          s
+                          <span className="w-full text-xs">
+                            For a file timed to a video: if the song starts 4 s into the video, enter −4. The first line then starts at{" "}
+                            {formatMs(shiftTimes(fileTiming.times.slice(0, 1), Math.round((Number(shiftSeconds) || 0) * 1000))[0]?.startMs ?? 0)}.
+                          </span>
+                        </label>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      The lines changed since importing {fileTiming.name} ({fileTiming.times.length} timed lines in the file), so its times can&apos;t be used.
+                      Import it again to use them.
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span id="lang-label">Sung in</span>
                 <div role="group" aria-labelledby="lang-label" className="inline-flex rounded-md border bg-card p-0.5">
@@ -416,11 +517,43 @@ export function SongEditor({ id }: { id: string }) {
 
       <SongVideos songId={id} />
 
+      {leaving && (
+        <Dialog open onClose={() => setLeaving(false)} title="Your lyrics aren't saved">
+          <p className="text-sm text-muted-foreground">
+            {importedFrom ? `The lyrics imported from ${importedFrom}` : "The changes in the lyrics box"} aren&apos;t saved. Going back to the timing check shows the
+            song&apos;s saved lyrics{song.words.length > 0 ? ", and its videos keep using them until it's analysed again" : ""}.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={() => setLeaving(false)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                discardLyrics();
+                setLeaving(false);
+                setEditing(false);
+              }}
+            >
+              Discard changes
+            </Button>
+            <Button
+              onClick={() => {
+                setLeaving(false);
+                run("analyze");
+              }}
+            >
+              <AudioLines aria-hidden /> Save and analyse
+            </Button>
+          </div>
+        </Dialog>
+      )}
+
       {imported && (
         <Dialog open onClose={() => setImported(null)} title="Replace the lyrics in the box?">
           <p className="text-sm text-muted-foreground">
-            {imported.name} has {imported.lines.length} line{imported.lines.length === 1 ? "" : "s"}. They replace what&apos;s in the box now; nothing is saved
-            until you save the lyrics or analyse the song.
+            {imported.name} has {imported.lines.length} line{imported.lines.length === 1 ? "" : "s"}. They replace what&apos;s in the box now. Nothing is saved
+            until you click Save and analyse{song.words.length > 0 ? ": the song keeps its old lyrics and timing until then" : ""}.
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setImported(null)}>

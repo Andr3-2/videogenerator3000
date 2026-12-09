@@ -5,7 +5,6 @@ import { Magnet, Minus, Pause, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLoadedFont } from "@/components/captions/caption-preview";
 import { PlayerSurface } from "@/components/player-surface";
-import { TimeInput } from "@/components/time-input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
@@ -13,6 +12,7 @@ import type { CaptionFont, CaptionSettings } from "@/lib/caption-settings";
 import {
   addPieceAt,
   footageAt,
+  footageSpan,
   lyricRange,
   movePiece,
   PIECE_MIN_MS,
@@ -338,7 +338,10 @@ export function LyricTimeline({
 
   if (!ready) return <Skeleton className="h-[640px]" />;
 
-  const gaps = gapsIn(pieces, startMs, endMs);
+  // What gets rendered: from the first piece of footage to the end of the last (the rest of the song is left out).
+  const videoSpan = footageSpan(pieces);
+  const videoRange = videoSpan ? lyricRange(songMs, videoSpan.startMs, videoSpan.endMs) : null;
+  const gaps = videoSpan ? gapsIn(pieces, videoSpan.startMs, videoSpan.endMs) : [];
   const gapMs = gaps.reduce((s, g) => s + g.lengthMs, 0);
   const selLine = selection?.kind === "line" ? lines.find((l) => l.lineIndex === selection.lineIndex) : undefined;
 
@@ -417,34 +420,22 @@ export function LyricTimeline({
           ) : (
             <div className="flex flex-col gap-3">
               <h3 className="text-base font-semibold">The video</h3>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="w-20 text-muted-foreground">Starts at</span>
-                <TimeInput seconds={Math.round(startMs / 1000)} max={Math.floor(songMs / 1000) - 3} label="The video starts at" onChange={(s) => commit({ ...draft, startMs: s * 1000 })} />
-                <Button size="sm" variant="outline" onClick={() => commit({ ...draft, startMs: Math.round(nowMs()) })}>
-                  At the playhead
-                </Button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="w-20 text-muted-foreground">Ends at</span>
-                <TimeInput
-                  seconds={Math.round(endMs / 1000)}
-                  max={Math.ceil(songMs / 1000)}
-                  label="The video ends at"
-                  onChange={(s) => commit({ ...draft, endMs: Math.min(s * 1000, songMs) })}
-                />
-                <Button size="sm" variant="outline" onClick={() => commit({ ...draft, endMs: Math.round(nowMs()) })}>
-                  At the playhead
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => commit({ ...draft, startMs: 0, endMs: songMs })}>
-                  Whole song
-                </Button>
-              </div>
-              {!range.ok && <p className="text-red-800">{range.error}</p>}
-              <p className="text-muted-foreground">
-                {formatMs(durationMs).split(".")[0]} long, {pieces.length} piece{pieces.length === 1 ? "" : "s"} of footage.
-                {gapMs > 0 && ` ${formatMs(gapMs).split(".")[0]} has no footage and shows the plain background.`}
-              </p>
-              <p className="text-muted-foreground">Click a piece on the Video track to change it, or a line on the Lyrics track to fix its timing.</p>
+              {videoSpan ? (
+                <p>
+                  Runs from <strong className="tabular-nums">{formatMs(videoSpan.startMs)}</strong> to <strong className="tabular-nums">{formatMs(videoSpan.endMs)}</strong> of the song:
+                  from the first piece of footage to the end of the last. The shaded parts of the song aren&apos;t in the video.
+                </p>
+              ) : (
+                <p className="text-red-800">Put some footage on the song: the video is the part of the song with footage.</p>
+              )}
+              {videoRange && !videoRange.ok && <p className="text-red-800">{videoRange.error}</p>}
+              {videoRange?.ok && (
+                <p className="text-muted-foreground">
+                  {formatMs(videoRange.durationMs).split(".")[0]} long, {pieces.length} piece{pieces.length === 1 ? "" : "s"} of footage.
+                  {gapMs > 0 && ` ${formatMs(gapMs).split(".")[0]} between pieces has no footage and shows the plain background.`}
+                </p>
+              )}
+              <p className="text-muted-foreground">To make it shorter or longer, trim, remove or add pieces. Click a piece on the Video track to change it, or a line on the Lyrics track to fix its timing.</p>
             </div>
           )}
           {dirtyTiming && (
@@ -585,15 +576,15 @@ export function LyricTimeline({
                   </button>
                 ))}
               </div>
-              {/* Outside the video's stretch of the song: shaded. */}
-              <span className="pointer-events-none absolute top-6 bottom-0 left-0 bg-background/70" style={{ width: x(startMs) }} />
-              <span className="pointer-events-none absolute top-6 right-0 bottom-0 bg-background/70" style={{ left: x(endMs) }} />
+              {/* Before the first piece and after the last: not in the video, shaded. */}
+              <span className="pointer-events-none absolute top-6 bottom-0 left-0 bg-background/70" style={{ width: x(videoSpan?.startMs ?? songMs) }} />
+              {videoSpan && <span className="pointer-events-none absolute top-6 right-0 bottom-0 bg-background/70" style={{ left: x(videoSpan.endMs) }} />}
               <span ref={playheadLine} className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-foreground" />
             </div>
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Drag a piece to move it in the song, its edges to trim it. Click the ruler or a track to move the playhead. The shaded ends are outside the video.
+          Drag a piece to move it in the song, its edges to trim it. Click the ruler or a track to move the playhead. The video runs from the first piece to the last; the shaded ends are left out.
         </p>
       </div>
     </div>

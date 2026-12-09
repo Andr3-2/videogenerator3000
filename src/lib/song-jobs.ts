@@ -13,7 +13,12 @@ const STATUS = { transcribe: "transcribing", analyze: "analysing" } as const;
  * Queue a transcribe or analyze job for a song and mark it waiting. Answers 404 for no such song, 409 while one of
  * its jobs runs, and 400 with the message `check` returns when the song isn't ready for this job.
  */
-export async function startSongJob(id: string, kind: keyof typeof STATUS, check?: (song: Song) => string | null): Promise<Response> {
+export async function startSongJob(
+  id: string,
+  kind: keyof typeof STATUS,
+  check?: (song: Song) => string | null,
+  extra: { lineTimes?: { startMs: number; endMs: number }[] } = {},
+): Promise<Response> {
   if (!isUuid(id)) return Response.json({ error: "Song not found." }, { status: 404 });
   const song = await db.query.songs.findFirst({ where: eq(schema.songs.id, id) });
   if (!song) return Response.json({ error: "Song not found." }, { status: 404 });
@@ -34,6 +39,6 @@ export async function startSongJob(id: string, kind: keyof typeof STATUS, check?
       updatedAt: new Date(),
     })
     .where(eq(schema.songs.id, id));
-  await enqueueAnalysis({ songId: id, kind, token });
+  await enqueueAnalysis({ songId: id, kind, token, ...extra });
   return Response.json({ ok: true }, { status: 202 });
 }

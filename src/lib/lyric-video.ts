@@ -71,6 +71,15 @@ export function piecesForVideo(pieces: LyricPiece[], startMs: number, endMs: num
   return out;
 }
 
+/**
+ * The stretch of the song the video covers: from the first piece of footage to the end of the last, so the render
+ * leaves out the parts of the song with no footage before and after it. Null with no footage.
+ */
+export function footageSpan(pieces: LyricPiece[]): { startMs: number; endMs: number } | null {
+  if (!pieces.length) return null;
+  return { startMs: Math.min(...pieces.map((p) => p.atMs)), endMs: Math.max(...pieces.map(end)) };
+}
+
 /** Where each piece sits in the background the worker makes, which is the pieces back to back. */
 export function backgroundShots(videoPieces: LyricPiece[]): { fromMs: number; toMs: number; offsetMs: number }[] {
   let offset = 0;

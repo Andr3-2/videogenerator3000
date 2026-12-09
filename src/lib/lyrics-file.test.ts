@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lyricsExport, lyricsFromFile, timedLines, toLrc, toSrt, toVtt } from "./lyrics-file";
+import { LRC_LINE_MAX_MS, lineTimesProblem, lyricsExport, lyricsFromFile, shiftTimes, timedLines, timedLyricsFromFile, toLrc, toSrt, toVtt } from "./lyrics-file";
 
 test("SRT: the text of every cue, without numbers, times or formatting", () => {
   const srt = [
@@ -80,4 +80,65 @@ test("file names and what needs timing", () => {
   assert.equal(lyricsExport("srt", untimed), null);
   assert.equal(lyricsExport("txt", untimed)!.body, "line one\nline two\n");
   assert.equal(lyricsExport("txt", { title: "x", words: [], lyricsText: null }), null);
+});
+
+// ---------- The file's timing ----------
+test("SRT times: one per cue, a two-row cue shared by length, karaoke repeats merged", () => {
+  const srt = [
+    "1", "00:00:12,500 --> 00:00:15,000", "<i>Hello world</i>", "",
+    "2", "00:00:15,000 --> 00:00:16,000", "Hello world", "",
+    "3", "01:00:20,000 --> 01:00:24,000", "One two", "Three four", "",
+  ].join("\r\n");
+  assert.deepEqual(timedLyricsFromFile(srt), {
+    lines: ["Hello world", "One two", "Three four"],
+    times: [
+      { startMs: 12_500, endMs: 16_000 },
+      { startMs: 3_620_000, endMs: 3_621_647 }, // "One two": 7 of the 17 characters
+      { startMs: 3_621_647, endMs: 3_624_000 },
+    ],
+  });
+});
+
+test("WebVTT times, with cue settings after the end and short mm:ss times", () => {
+  const vtt = "WEBVTT\n\nNOTE made by hand\n\nid-1\n00:01.000 --> 00:02.500 align:start\nFirst\n\n00:03.000 --> 00:04.000\nSecond\n";
+  assert.deepEqual(timedLyricsFromFile(vtt)?.times, [
+    { startMs: 1000, endMs: 2500 },
+    { startMs: 3000, endMs: 4000 },
+  ]);
+});
+
+test("LRC times: lines end where the next starts, an empty line ends one early, repeated tags give a line twice", () => {
+  const lrc = "[ar:Someone]\n[00:01.00]First\n[00:03.50]\n[00:05.00][01:00.00]Chorus\n[00:07.25]After\n";
+  assert.deepEqual(timedLyricsFromFile(lrc), {
+    lines: ["First", "Chorus", "After", "Chorus"],
+    times: [
+      { startMs: 1000, endMs: 3500 },
+      { startMs: 5000, endMs: 7250 },
+      { startMs: 7250, endMs: 7250 + LRC_LINE_MAX_MS },
+      { startMs: 60_000, endMs: 60_000 + LRC_LINE_MAX_MS },
+    ],
+  });
+});
+
+test("plain text has no times; shifting keeps times at or after the start", () => {
+  assert.equal(timedLyricsFromFile("Just\nwords"), null);
+  assert.deepEqual(shiftTimes([{ startMs: 1000, endMs: 3000 }], -2000), [{ startMs: 0, endMs: 1000 }]);
+  assert.deepEqual(shiftTimes([{ startMs: 1000, endMs: 3000 }], 500), [{ startMs: 1500, endMs: 3500 }]);
+});
+
+test("exported SRT and LRC come back with their times", () => {
+  const lines = [
+    { text: "Hello world", startMs: 1000, endMs: 2250 },
+    { text: "there", startMs: 4500, endMs: 5000 },
+  ];
+  assert.deepEqual(timedLyricsFromFile(toSrt(lines))?.times, lines.map(({ startMs, endMs }) => ({ startMs, endMs })));
+  assert.deepEqual(timedLyricsFromFile(toLrc(lines))?.times.map((t) => t.startMs), [1000, 4500]);
+});
+
+test("line times sent to Analyse: one valid time per line", () => {
+  assert.equal(lineTimesProblem(2, [{ startMs: 0, endMs: 10 }, { startMs: 20, endMs: 30 }]), null);
+  assert.match(lineTimesProblem(3, [{ startMs: 0, endMs: 10 }]) ?? "", /don't match/);
+  assert.match(lineTimesProblem(1, [{ startMs: 50, endMs: 10 }]) ?? "", /valid/);
+  assert.match(lineTimesProblem(1, [{ startMs: -1, endMs: 10 }]) ?? "", /valid/);
+  assert.match(lineTimesProblem(1, "nope") ?? "", /don't match/);
 });

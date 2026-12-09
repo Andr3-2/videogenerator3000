@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  footageSpan,
   addPieceAt,
   backgroundShots,
   checkPieces,
@@ -149,4 +150,19 @@ test("the request needs the footage, the song, its stretch, the pieces and a sty
   assert.equal(LyricVideoInput.safeParse({ ...ok, pieces: [] }).success, false);
   assert.equal(LyricVideoInput.safeParse({ ...ok, songStartMs: -1 }).success, false);
   assert.equal(LyricVideoInput.safeParse({ ...ok, captionStyleId: undefined }).success, false);
+});
+
+describe("the video's stretch", () => {
+  test("from the first piece of footage to the end of the last, whatever their order", () => {
+    assert.deepEqual(
+      footageSpan([
+        { atMs: 40_000, footageMs: 0, lengthMs: 5_000 },
+        { atMs: 12_000, footageMs: 9_000, lengthMs: 3_000 },
+      ]),
+      { startMs: 12_000, endMs: 45_000 },
+    );
+  });
+  test("no footage: no stretch", () => {
+    assert.equal(footageSpan([]), null);
+  });
 });

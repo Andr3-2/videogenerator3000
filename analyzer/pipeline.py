@@ -105,6 +105,13 @@ def isolate_vocals(song_id: str, audio_file: str, progress=None, span: tuple[flo
     _free_gpu()
 
     vocal = next((o for o in outputs if os.path.basename(o).startswith(stem_name)), None)
+    # The separator also writes the instrumental: nothing uses it, and it's as big as the song.
+    for other in outputs:
+        if other != vocal:
+            try:
+                os.remove(other if os.path.isabs(other) else os.path.join(out_dir, other))
+            except OSError:
+                pass
     if not vocal:
         raise RuntimeError("Vocal separation produced no vocal stem.")
     return os.path.relpath(vocal if os.path.isabs(vocal) else os.path.join(out_dir, vocal), DATA_DIR)
@@ -406,15 +413,53 @@ def run_transcribe(song: dict, progress) -> dict:
     }
 
 
-def run_analyze(song: dict, progress) -> dict:
+def words_from_line_times(lyric_words: list[LyricWord], line_times: list[dict], total: float) -> list[dict]:
+    """Word times from each line's start and end (a subtitle or LRC file's timing, "Use the file's timing").
+
+    The file only times lines: each line's words share its time in proportion to their length. Times past the end of
+    the song are pulled inside it, and words never overlap (_no_overlaps). Nothing is marked guessed: the line times
+    are the artist's own; a line can still be re-aligned in the timing editor.
+    """
+    if len({w.line_index for w in lyric_words}) != len(line_times):
+        raise ValueError("The file's times don't match the lyrics' lines any more.")
+    times: list[tuple[float, float]] = []
+    for li, span in enumerate(line_times):
+        line = [w for w in lyric_words if w.line_index == li]
+        start = min(max(span["startMs"] / 1000, 0.0), max(total - 0.05 * len(line), 0.0))
+        end = min(max(span["endMs"] / 1000, start + 0.05 * len(line)), total)
+        weights = [len(w.text) + 1 for w in line]
+        at = start
+        for wgt in weights:
+            length = (end - start) * wgt / sum(weights)
+            times.append((at, at + length))
+            at += length
+    times = _no_overlaps(times)
+    return [
+        {
+            "line_index": w.line_index,
+            "word_index": w.word_index,
+            "text": w.text,
+            "start_ms": int(round(start * 1000)),
+            "end_ms": int(round(end * 1000)),
+            "is_emphasis": w.is_emphasis,
+            "guessed": False,
+        }
+        for w, (start, end) in zip(lyric_words, times)
+    ]
+
+
+def run_analyze(song: dict, progress, line_times: list[dict] | None = None) -> dict:
     global _trace
     lyric_words = parse_lyrics(song["lyrics_text"])
     if not lyric_words:
         raise ValueError("The song has no lyrics to time.")
-    _trace = {"version": 1, "song_id": song["id"], "language": song["language"], "lyrics_text": song["lyrics_text"]}
+    # str(): the id comes from the database as a UUID, which json.dump can't write.
+    _trace = {"version": 1, "song_id": str(song["id"]), "language": song["language"], "lyrics_text": song["lyrics_text"]}
     _trace["settings"] = {"whisper_model": WHISPER_MODEL, "vad_onset": VAD_ONSET, "vad_offset": VAD_OFFSET, "heard_line_share": HEARD_LINE_SHARE}
+    if line_times:
+        _trace["line_times"] = line_times
     try:
-        return _analyze(song, lyric_words, progress)
+        return _analyze(song, lyric_words, progress, line_times)
     finally:
         _save_trace(song["id"])
         _trace = None
@@ -438,23 +483,30 @@ def _save_trace(song_id: str) -> None:
         print(f"Couldn't save the debug file: {err}")
 
 
-def _analyze(song: dict, lyric_words: list[LyricWord], progress) -> dict:
+def _analyze(song: dict, lyric_words: list[LyricWord], progress, line_times: list[dict] | None = None) -> dict:
     import whisperx
 
     audio_file = data_path(song["audio_path"])
     vocals_path = reusable_vocals(song)
+    # With the file's line times Whisper isn't needed; the vocals (for the timing editor and re-aligning a line) and the
+    # beats are still worked out.
+    vocals_end = 0.75 if line_times else 0.45
     if vocals_path:
-        progress.step("Using the vocals separated before", 0.0, 0.45)
+        progress.step("Using the vocals separated before", 0.0, vocals_end)
     else:
-        vocals_path = isolate_vocals(song["id"], audio_file, progress, (0.0, 0.45))
+        vocals_path = isolate_vocals(song["id"], audio_file, progress, (0.0, vocals_end))
     audio = whisperx.load_audio(data_path(vocals_path))
     total = len(audio) / SAMPLE_RATE
-    progress.step("Loading Whisper" if "whisper" in _models else "Loading Whisper (first time: downloads ~3 GB)", 0.45, 0.52)
-    _whisper()
-    progress.step("Listening to the vocals", 0.52, 0.65)
-    segments = transcribe(audio, song["language"])
-    progress.step("Timing each word", 0.65, 0.85)
-    words = time_lyrics(lyric_words, segments, audio, song["language"], total)
+    if line_times:
+        progress.step("Using the times from the lyrics file", vocals_end, 0.85)
+        words = words_from_line_times(lyric_words, line_times, total)
+    else:
+        progress.step("Loading Whisper" if "whisper" in _models else "Loading Whisper (first time: downloads ~3 GB)", 0.45, 0.52)
+        _whisper()
+        progress.step("Listening to the vocals", 0.52, 0.65)
+        segments = transcribe(audio, song["language"])
+        progress.step("Timing each word", 0.65, 0.85)
+        words = time_lyrics(lyric_words, segments, audio, song["language"], total)
     if _trace is not None:
         _trace["total"] = total
         _trace["result"] = [{"start_ms": w["start_ms"], "end_ms": w["end_ms"]} for w in words]
@@ -471,4 +523,4 @@ def _analyze(song: dict, lyric_words: list[LyricWord], progress) -> dict:
     }
 
 
-__all__ = ["run_transcribe", "run_analyze", "run_realign"]
+__all__ = ["run_transcribe", "run_analyze", "run_realign", "words_from_line_times"]

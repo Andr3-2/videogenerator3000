@@ -2,6 +2,14 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 9 Dec 2026 (v0.6.1): timing from lyrics files, lyric video by steps and only where there's footage
+
+- **Lyric video rendered the whole song**, with the plain background wherever the footage didn't reach. The video now covers `footageSpan` (first piece's start to last piece's end; `lyric-video.test.ts`); the timeline still shows the whole song, shading what's left out. The start/end inputs are gone.
+- **Lyric video page by steps** (Video, Song, Caption, Line up), with a name search and tag chips on the video step (a source carries its pieces' tags, from `GET /api/clips`).
+- **"After importing, it stays with the same lyrics"**: reproduced in headless Edge: the import filled the box correctly and Save sent it; the server saved it (checked on a temporary song). The import was simply lost when leaving the box unsaved, and an analysed song keeps its old timed words until analysed again. Now a notice with Save and analyse / Discard, a confirm on leaving the box, and `beforeunload` while unsaved.
+- **Timing from the file** (the artist's friend has subtitles timed to the video; the analysis sometimes times the song badly): `timedLyricsFromFile`, `shiftTimes`, `lineTimesProblem` (`lyrics-file.test.ts`), `lineTimes` on `POST /api/songs/[id]/analyze`, and `words_from_line_times` in the analyzer (`test_line_times.py`). Tested end to end on a temporary song with a copy of a real song's audio: words inside the given line times, beats and length still found; then deleted. In headless Edge: the option, the shift and the request Analyse sends (writes blocked).
+- **Analyzer leftovers**: the separator's instrumental stem was never deleted (7 files, 345 MB, still on disk); it's removed after each separation now. The debug file failed to save (`UUID` isn't JSON); the id is written as text.
+
 ## 9 Dec 2026 (v0.6.0): lyric-video timeline, grouped posts, lyrics files, smooth timing editor
 
 - **Mixing sources** in generated videos: a source appears at most once in any 4 shots in a row (`SOURCE_WINDOW`, `planCuts` in `src/lib/cut-plan.ts`; the batch openers are shuffled rounds per source). Tested in `cut-plan.test.ts` (a 3-clip source next to a 30-clip one, a single source, the window shrinking when there are fewer sources).
