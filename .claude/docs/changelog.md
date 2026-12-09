@@ -2,6 +2,12 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 9 Dec 2026 (v0.8.0): redesign phases 2–4: steps, karaoke line, song sections, align by sound
+
+- **Phase 2**: Generate clips steps (Song/Part/Captions/Clips, ordered `styleIds`), `KaraokeLine` and `LyricsInSelection` on `karaokeAt`/`coverage`/`linesIn` (`karaoke.test.ts`; `findLastIndex` so a held word doesn't win over the one being sung), `useMediaTarget` shared with `MediaControls`.
+- **Song sections** (`song-sections.test.ts`, `song-sections-route.test.ts`): tried on 7 real songs; folding fragments under 7 s swallowed choruses, so it's 4 s. `songs.sections` column (null = detected). Checked in Edge with writes blocked: song bands play the section (58.1 s for Chorus 1), rename/join in the editor, a section click and Shift-click in Generate clips (1:34.7, 0:37.7 → 1:11.5, 8 lines), the lane in Generate video.
+- **Align by sound** (`audio-align.test.ts`): onset envelopes, windowed FFT correlation, votes within 40 ms. Real test: Not Home cut from 61.5 s with 2 s of noise ahead, AAC: offset 59.5 s, all windows agree, ~250 ms. In Edge, the surf clip (no audio stream) answers 422 "no sound" next to the button.
+
 ## 9 Dec 2026 (v0.7.0): redesign phase 1: menu by purpose, Videos page, Generate clips, error dialog
 
 - **Redesign** (assets → content → share; decided with the user): sidebar groups in `nav.ts` (`nav.test.ts` covers the items and which page lights up which item), Videos page on `GET /api/videos` with `groupVideos`/`filterVideos`/`songsIn` (`video-groups.test.ts`; the query is shared with the song's list in `video-rows.ts`), `/make` with a song step (`SongPicker`, `StepPill`), `/songs/[id]/make` redirecting (inside Suspense: `cacheComponents` refused a bare redirect at build).

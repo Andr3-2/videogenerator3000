@@ -3,7 +3,7 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Clapperboard, Layers, Pencil, Save, Shuffle, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CaptionPreview, songPreview, useLoadedFont } from "@/components/captions/caption-preview";
 import { Segmented } from "@/components/captions/controls";
 import { findOverlaps } from "@/components/captions/measure";
@@ -20,6 +20,9 @@ import type { ClipCut, Pacing } from "@/lib/cut-plan";
 import { BATCH_SIZES, type BatchSize } from "@/lib/batch";
 import { WaveformCutter, type LineMark, type Range } from "./waveform-cutter";
 import { StepPill } from "./step-pill";
+import { KaraokeLine, LyricsInSelection } from "@/components/karaoke-line";
+import { lyricLines } from "@/lib/karaoke";
+import type { SongSection } from "@/lib/song-sections";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 import { StyleThumbnail } from "@/components/captions/style-thumbnail";
@@ -44,6 +47,7 @@ type Song = {
   words: SongWord[];
   beats: { downbeatsMs: number[] } | null;
   parts: Part[];
+  sections: SongSection[];
 };
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
 type Recipe = { id: string; name: string; moodIds: string[]; captionStyleIds: string[]; pacing: Pacing; mode: "single" | "batch"; batchSize: number };
@@ -60,8 +64,8 @@ async function loadFont(font: { family: string; url: string | null }) {
     /* measured with the fallback font */
   }
 }
-type Step = "cut" | "look" | "preview";
-export const MAKE_STEP_LABELS: Record<Step, string> = { cut: "Cut the part", look: "Mode and look", preview: "Preview" };
+type Step = "cut" | "style" | "look" | "preview";
+export const MAKE_STEP_LABELS: Record<Step, string> = { cut: "Part", style: "Captions", look: "Clips", preview: "Preview" };
 
 const MIN_MS = 3_000;
 const MAX_MS = 180_000;
@@ -106,9 +110,10 @@ export function MakeVideo({ songId }: { songId: string }) {
   const [singleMode, setSingleMode] = useState<"auto" | "step">("auto");
   const [batchSize, setBatchSize] = useState<BatchSize>(10);
   const [pacing, setPacing] = useState<Pacing>("smart");
-  const [styleId, setStyleId] = useState<string | null>(null);
-  // Batch: the caption styles it shares out between its videos.
+  // The caption styles picked, in the order picked: a batch shares them out between its videos, a single video uses
+  // the first.
   const [styleIds, setStyleIds] = useState<string[]>([]);
+  const styleId = styleIds[0] ?? null;
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [recipeId, setRecipeId] = useState("");
   const [recipeName, setRecipeName] = useState<string | null>(null); // non-null while naming a new recipe
@@ -146,8 +151,6 @@ export function MakeVideo({ songId }: { songId: string }) {
       const moodRows: { id: string; name: string; clips: number }[] = mo.ok ? await mo.json() : [];
       setMoods(moodRows);
       setMoodIds((last.moodIds ?? []).filter((id) => moodRows.some((m) => m.id === id)));
-      const lastStyle = styleRows.find((r) => last.captionStyleIds?.includes(r.id));
-      setStyleId(lastStyle?.id ?? styleRows[0]?.id ?? null);
       const lastStyles = styleRows.filter((r) => last.captionStyleIds?.includes(r.id)).map((r) => r.id);
       setStyleIds(lastStyles.length ? lastStyles : styleRows.slice(0, 1).map((r) => r.id));
     }, 0);
@@ -155,6 +158,9 @@ export function MakeVideo({ songId }: { songId: string }) {
   }, [songId]);
 
   const lines = useMemo(() => toLines(song?.words ?? []), [song]);
+  const lyric = useMemo(() => lyricLines(song?.words ?? []), [song]);
+  // The part's audio (inside the waveform), followed by the karaoke line.
+  const cutterAudio = useRef<HTMLMediaElement | null>(null);
   const style = styles.find((s) => s.id === styleId) ?? null;
   const fontOf = (s: Style | null) => fonts.find((f) => f.id === s?.fontId) ?? FALLBACK_FONT;
   const font = fontOf(style);
@@ -216,8 +222,18 @@ export function MakeVideo({ songId }: { songId: string }) {
       : rangeLength > MAX_MS
         ? "Keep the part under 3 minutes."
         : null;
-  const steps: Step[] = effectiveMode === "single" && singleMode === "step" ? ["cut", "look", "preview"] : ["cut", "look"];
+  const steps: Step[] = effectiveMode === "single" && singleMode === "step" ? ["cut", "style", "look", "preview"] : ["cut", "style", "look"];
   const labels = MAKE_STEP_LABELS;
+
+  /** A new yellow area (dragged, or a section clicked). Moving away from a saved part makes a new, unsaved part: untick it. */
+  function pickRange(r: Range) {
+    setRange(r);
+    const p = parts.find((x) => x.id === partId);
+    if (p && (p.startMs !== r.startMs || p.endMs !== r.endMs)) {
+      setPartId(null);
+      setPartIds((ids) => ids.filter((x) => x !== p.id));
+    }
+  }
 
   async function savePart() {
     if (!range || !partName.trim()) return;
@@ -332,7 +348,6 @@ export function MakeVideo({ songId }: { songId: string }) {
     const known = r.captionStyleIds.filter((sid) => styles.some((x) => x.id === sid));
     if (known.length) {
       setStyleIds(known);
-      setStyleId(known[0]);
     }
   }
 
@@ -342,7 +357,7 @@ export function MakeVideo({ songId }: { songId: string }) {
     const res = await fetch("/api/recipes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, moodIds, captionStyleIds: mode === "batch" ? styleIds : styleId ? [styleId] : [], pacing, mode, batchSize }),
+      body: JSON.stringify({ name, moodIds, captionStyleIds: styleIds, pacing, mode, batchSize }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) return setMessage(data?.error ?? "Could not save the recipe.");
@@ -383,22 +398,30 @@ export function MakeVideo({ songId }: { songId: string }) {
         <Card>
           <CardContent className="flex flex-col gap-5 pt-5">
             <p className="text-sm text-muted-foreground">
-              Drag the edges of the yellow area to choose the part. The video is exactly as long as the part. Edges snap to lyric lines and downbeats.
+              Click a section above the waveform to use it (Shift-click to add the next ones), or drag the edges of the yellow area. The video is exactly as long as the part. Edges snap to lyric lines and downbeats.
             </p>
             <WaveformCutter
               audioUrl={`/api/songs/${song.id}/audio`}
               value={range}
-              onChange={(r) => {
-                setRange(r);
-                const p = parts.find((x) => x.id === partId);
-                // Moving the edges of a saved part makes a new, unsaved part: untick the saved one.
-                if (p && (p.startMs !== r.startMs || p.endMs !== r.endMs)) {
-                  setPartId(null);
-                  setPartIds((ids) => ids.filter((x) => x !== p.id));
-                }
-              }}
+              onChange={pickRange}
               lines={lines}
               downbeats={song.beats?.downbeatsMs ?? []}
+              onMedia={(m) => (cutterAudio.current = m)}
+              sections={song.sections}
+              onSection={(i, extend) => {
+                const sec = song.sections[i];
+                pickRange(extend ? { startMs: Math.min(range.startMs, sec.startMs), endMs: Math.max(range.endMs, sec.endMs) } : { startMs: sec.startMs, endMs: sec.endMs });
+              }}
+            />
+            <KaraokeLine lines={lyric} target={cutterAudio} className="rounded-md bg-secondary/50 px-3 py-2" />
+            <LyricsInSelection
+              lines={lyric}
+              startMs={range.startMs}
+              endMs={range.endMs}
+              onLine={(l) => {
+                const a = cutterAudio.current;
+                if (a) a.currentTime = Math.max(l.startMs - 200, 0) / 1000;
+              }}
             />
             {lengthError && <p className="text-sm text-red-700">{lengthError}</p>}
             <div className="flex flex-col gap-2">
@@ -521,6 +544,55 @@ export function MakeVideo({ songId }: { songId: string }) {
         </Card>
       )}
 
+      {step === "style" && (
+        <div className="flex flex-col gap-3 animate-rise-in">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold">Caption styles</h2>
+            <span className="text-sm text-muted-foreground">
+              {styleIds.length > 1
+                ? `${styleIds.length} picked: a batch shares them out; a single video uses "${style?.name}", the first`
+                : styleIds.length
+                  ? "Pick more to mix them in a batch"
+                  : "Pick one or more"}
+            </span>
+          </div>
+          {styles.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No caption styles yet.{" "}
+              <Link href="/captions" className="underline">
+                Make one first.
+              </Link>
+            </p>
+          ) : (
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+              {styles.map((s) => {
+                const order = styleIds.indexOf(s.id);
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      aria-pressed={order >= 0}
+                      onClick={() => setStyleIds(order >= 0 ? styleIds.filter((x) => x !== s.id) : [...styleIds, s.id])}
+                      className={cn("relative flex w-full flex-col gap-1.5 rounded-lg p-1 text-left", order >= 0 ? "ring-2 ring-primary" : "hover:bg-secondary")}
+                    >
+                      {order >= 0 && (
+                        <span className="absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">
+                          {styleIds.length > 1 ? order + 1 : <Check className="size-4" aria-hidden />}
+                        </span>
+                      )}
+                      <div className="overflow-hidden rounded-md bg-black">
+                        <StyleThumbnail words={sample} style={s.settings} font={fontOf(s)} />
+                      </div>
+                      <span className="px-1 text-sm font-medium">{s.name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
       {step === "look" && (
         <div className="flex flex-col gap-5">
           {/* Recipes: saved choices for this screen. */}
@@ -572,7 +644,7 @@ export function MakeVideo({ songId }: { songId: string }) {
               <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="What to make">
                 {(
                   [
-                    { value: "single", title: "Single video", text: "One video from this part." },
+                    { value: "single", title: "Single video", text: style ? `One video from this part, captioned "${style.name}".` : "One video from this part." },
                     { value: "batch", title: "Batch of videos", text: "5 to 20 different versions to choose from: clips shuffled, caption styles mixed." },
                   ] as const
                 ).map((o) => (
@@ -593,7 +665,7 @@ export function MakeVideo({ songId }: { songId: string }) {
                       {o.value === "batch" ? <Layers className="size-4" aria-hidden /> : <Clapperboard className="size-4" aria-hidden />} {o.title}
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {o.value === "single" && multiPart ? `Uses one part; you chose ${chosen.length}. Untick parts in step 1 to make a single video.` : o.text}
+                      {o.value === "single" && multiPart ? `Uses one part; you chose ${chosen.length}. Untick parts in the Part step to make a single video.` : o.text}
                     </p>
                   </button>
                 ))}
@@ -624,7 +696,7 @@ export function MakeVideo({ songId }: { songId: string }) {
                           {batchSize < chosen.length && <span className="text-amber-700"> (only the first {batchSize} get a video)</span>}
                           {chosen.some((p, i) => chosen.findIndex((q) => q.startMs === p.startMs && q.endMs === p.endMs) !== i) && (
                             <span className="block text-amber-700">
-                              Some of these parts cover exactly the same stretch, so their videos are the same part. Edit a part (pencil) in step 1 to move it.
+                              Some of these parts cover exactly the same stretch, so their videos are the same part. Edit a part (pencil) in the Part step to move it.
                             </span>
                           )}
                         </>
@@ -691,54 +763,6 @@ export function MakeVideo({ songId }: { songId: string }) {
               </div>
             </CardContent>
           </Card>
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-semibold">{effectiveMode === "batch" ? "Caption styles" : "Caption style"}</h2>
-              {effectiveMode === "batch" && (
-                <span className="text-sm text-muted-foreground">
-                  {styleIds.length ? `${styleIds.length} chosen: shared out between the ${batchSize} videos` : "Choose one or more"}
-                </span>
-              )}
-            </div>
-            {styles.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No caption styles yet.{" "}
-                <Link href="/captions" className="underline">
-                  Make one first.
-                </Link>
-              </p>
-            ) : (
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-                {styles.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      aria-pressed={effectiveMode === "batch" ? styleIds.includes(s.id) : s.id === styleId}
-                      onClick={() =>
-                        effectiveMode === "batch"
-                          ? setStyleIds(styleIds.includes(s.id) ? styleIds.filter((x) => x !== s.id) : [...styleIds, s.id])
-                          : setStyleId(s.id)
-                      }
-                      className={cn(
-                        "relative flex w-full flex-col gap-1.5 rounded-lg p-1 text-left",
-                        (effectiveMode === "batch" ? styleIds.includes(s.id) : s.id === styleId) ? "ring-2 ring-primary" : "hover:bg-secondary",
-                      )}
-                    >
-                      {effectiveMode === "batch" && styleIds.includes(s.id) && (
-                        <span className="absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground">
-                          <Check className="size-4" aria-hidden />
-                        </span>
-                      )}
-                      <div className="overflow-hidden rounded-md bg-black">
-                        <StyleThumbnail words={sample} style={s.settings} font={fontOf(s)} />
-                      </div>
-                      <span className="px-1 text-sm font-medium">{s.name}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
           {effectiveMode === "single" && singleMode === "auto" && <Warnings warnings={warnings} />}
           {effectiveMode === "batch" && (
             <p className="text-sm text-muted-foreground">
@@ -777,7 +801,7 @@ export function MakeVideo({ songId }: { songId: string }) {
             {busy ? "Starting…" : effectiveMode === "batch" ? `Render ${batchSize} videos` : "Render video"}
           </Button>
         ) : (
-          <Button onClick={() => setStep(steps[index + 1])} disabled={Boolean(lengthError) || (step === "look" && Boolean(blocker))}>
+          <Button onClick={() => setStep(steps[index + 1])} disabled={Boolean(lengthError) || (step === "style" && !styleIds.length) || (step === "look" && Boolean(blocker))}>
             Next <ArrowRight aria-hidden />
           </Button>
         )}

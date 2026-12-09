@@ -79,6 +79,9 @@ export const songs = pgTable("songs", {
   analysisJob: text("analysis_job"),
   vocalsPath: text("vocals_path"),
   lastBuild: jsonb("last_build").$type<LastBuild>(),
+  // The song's sections as corrected on its page (intro, verse, chorus…), end to end. Empty: the detected ones are
+  // used (src/lib/song-sections.ts), worked out again from the timing whenever they're needed.
+  sections: jsonb("sections").$type<{ label: string; startMs: number; endMs: number }[]>(),
   // Archived songs are hidden from the Songs list; nothing is deleted.
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

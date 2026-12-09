@@ -12,7 +12,7 @@ async function View({ searchParams }: { searchParams: Search }) {
   return <GenerateClips key={song ?? "pick"} songId={song} />;
 }
 
-// Generate clips: 1. a song, 2. the part, 3. mode and look (one video or a batch). ?song=<id> starts at step 2.
+// Generate clips: 1. a song, 2. the part, 3. caption styles, 4. the clips (one video or a batch, pace, footage). ?song=<id> starts at step 2.
 export default function GenerateClipsPage({ searchParams }: { searchParams: Search }) {
   return (
     <Page>

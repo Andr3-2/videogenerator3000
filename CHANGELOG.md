@@ -4,6 +4,19 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.0 — 2026-12-09
+
+### New
+- Songs are split into sections (intro, verse, chorus, bridge, outro…), found from the lyrics and their timing. They show as coloured bands under the song's player: click one to play it.
+- A Sections view on the song page to fix them: rename, drag the edges, join, split where the player is, or go back to the detected ones.
+- In Generate clips, click a section on the waveform to pick that part; Shift-click another to stretch the part to it. Generate video shows the sections as a lane on the timeline.
+- Align by sound in Generate video: if the clip has the song in it, the app finds where it fits and lines it up for you (Undo puts it back).
+- A karaoke line under the timeline in Generate clips and Generate video: the line being sung with the word lit, and the next line.
+- Selecting a part of the song lists its lyrics, with the lines inside highlighted and lines cut off at an edge marked; click a line to jump to it.
+
+### Changed
+- Generate clips goes by steps: Song, Part, Captions, Clips. You can pick several caption styles in order: a batch shares them out, a single video uses the first.
+
 ## 0.7.0 — 2026-12-09
 
 ### New

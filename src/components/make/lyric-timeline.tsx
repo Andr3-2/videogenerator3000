@@ -1,10 +1,15 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
-import { Magnet, Minus, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from "lucide-react";
+import { AudioLines, Magnet, Minus, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLoadedFont } from "@/components/captions/caption-preview";
+import { KaraokeLine, LyricsInSelection } from "@/components/karaoke-line";
 import { MediaControls } from "@/components/media-controls";
+import { Spinner } from "@/components/ui/spinner";
+import { coverage, lyricLines } from "@/lib/karaoke";
+import { SectionBar } from "@/components/section-bar";
+import type { SongSection } from "@/lib/song-sections";
 import { PlayerSurface } from "@/components/player-surface";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -75,10 +80,11 @@ export function LyricTimeline({
   const songMs = song.durationMs;
   const footageMs = source.footageMs;
   const { pieces, startMs, endMs } = draft;
-  const [words, setWords] = useSongWords(song.id);
+  const [words, setWords, sections] = useSongWords(song.id);
   const [localWords, setLocalWords] = useState<Word[] | null>(null);
   const shownWords = localWords ?? words;
   const lines = useMemo(() => toLines(shownWords ?? []), [shownWords]);
+  const lyric = useMemo(() => lyricLines(shownWords ?? []), [shownWords]);
   const dirtyTiming = localWords !== null;
   useEffect(() => onDirtyTiming(dirtyTiming), [dirtyTiming, onDirtyTiming]);
   const [savingTiming, setSavingTiming] = useState(false);
@@ -292,6 +298,29 @@ export function LyricTimeline({
     setPieces(added.pieces);
     setSelection({ kind: "piece", index: added.index });
   }
+  // ---------- Align by sound ----------
+  const [aligning, setAligning] = useState(false);
+  const [alignError, setAlignError] = useState<string | null>(null);
+  /** Ask the server where the video's sound matches the song, and put the footage there (Undo brings the old pieces back). */
+  async function align() {
+    setAligning(true);
+    setAlignError(null);
+    const res = await fetch("/api/lyric-video/align", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceId: source.id, songId: song.id }),
+    }).catch(() => null);
+    setAligning(false);
+    const body = await res?.json().catch(() => null);
+    if (!res?.ok || !body?.piece) return setAlignError(body?.error ?? "Couldn't line the video up by its sound.");
+    setPieces([body.piece]);
+    setSelection({ kind: "piece", index: 0 });
+    toast({
+      title: "Lined up by sound",
+      description: `${body.offsetMs >= 0 ? `The video starts at ${formatMs(body.offsetMs)} of the song` : `The song starts ${formatMs(-body.offsetMs)} into the video`}; ${Math.round(body.matched * 100)}% of its sound matched. Undo puts the pieces back.`,
+    });
+  }
+
   function remove(i: number) {
     setPieces(removePiece(pieces, i));
     setSelection(null);
@@ -370,6 +399,7 @@ export function LyricTimeline({
 
         <div className="flex min-w-[300px] flex-[1_1_420px] flex-col gap-3 rounded-xl border bg-card p-4 text-sm">
           {sel ? (
+            <>
             <PiecePanel
               key={selIndex}
               index={selIndex}
@@ -382,6 +412,8 @@ export function LyricTimeline({
               onRemove={() => remove(selIndex)}
               onPlay={() => playFrom(sel.atMs)}
             />
+            <LyricsInSelection lines={lyric} startMs={sel.atMs} endMs={pieceEnd(sel)} onLine={(l) => seek(l.startMs)} className="border-t pt-3" />
+            </>
           ) : selLine ? (
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -458,6 +490,15 @@ export function LyricTimeline({
           <Button size="sm" variant="outline" onClick={addAtPlayhead} disabled={atPlayhead >= 0}>
             <Plus aria-hidden /> Footage at playhead
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={align}
+            disabled={aligning}
+            title="When the video's own sound is the song (a performance, the official video): put the footage where its sound matches the song"
+          >
+            {aligning ? <Spinner aria-hidden /> : <AudioLines aria-hidden />} {aligning ? "Listening…" : "Align by sound"}
+          </Button>
           <Button size="icon" variant="ghost" className="size-8" aria-label="Undo" title="Undo" disabled={!past.length} onClick={undo}>
             <Undo2 aria-hidden />
           </Button>
@@ -475,11 +516,13 @@ export function LyricTimeline({
           </span>
         </div>
 
+        {alignError && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{alignError}</p>}
         <FootageStrip pieces={pieces} footageMs={footageMs} selected={selIndex} onSelect={(i) => setSelection({ kind: "piece", index: i })} />
 
         <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-2">
           <div className="flex flex-col text-xs font-medium text-muted-foreground">
             <span className="h-6" />
+            {sections.length > 0 && <span className="flex h-7 items-center">Sections</span>}
             <span className="flex h-14 items-center">Video</span>
             <span className="flex h-14 items-center">Song</span>
             <span className="flex h-9 items-center">Lyrics</span>
@@ -500,6 +543,10 @@ export function LyricTimeline({
                   </span>
                 ))}
               </div>
+              {/* Sections: click one to move the playhead to its start. */}
+              {sections.length > 0 && (
+                <SectionBar sections={sections} durationMs={songMs} selected={sel ? { startMs: sel.atMs, endMs: pieceEnd(sel) } : null} onSection={(i) => seek(sections[i].startMs)} />
+              )}
               {/* Video track */}
               <div
                 className="relative h-14 border-y bg-secondary/40"
@@ -547,7 +594,10 @@ export function LyricTimeline({
               </div>
               {/* Lyrics track */}
               <div className="relative h-9 cursor-pointer" onClick={(e) => seek(msAt(e, e.currentTarget))}>
-                {lines.map((l) => (
+                {lines.map((l) => {
+                  // Lines under the selected piece light up; a line the piece cuts off is dashed.
+                  const under = sel ? coverage(l, sel.atMs, pieceEnd(sel)) : "out";
+                  return (
                   <button
                     key={l.lineIndex}
                     type="button"
@@ -562,12 +612,15 @@ export function LyricTimeline({
                     className={cn(
                       "absolute inset-y-1 overflow-hidden rounded border bg-yellow-100 px-1 text-left text-[11px] whitespace-nowrap text-yellow-950",
                       selection?.kind === "line" && selection.lineIndex === l.lineIndex ? "border-foreground ring-1 ring-foreground" : "border-yellow-300",
+                      under === "in" && "border-yellow-600 bg-yellow-300 font-semibold",
+                      under === "partial" && "border-dashed border-yellow-600 bg-yellow-200",
                     )}
                     style={{ left: x(l.startMs), width: Math.max(x(l.endMs - l.startMs), 4) }}
                   >
                     {l.text}
                   </button>
-                ))}
+                  );
+                })}
               </div>
               {/* Before the first piece and after the last: not in the video, shaded. */}
               <span className="pointer-events-none absolute top-6 bottom-0 left-0 bg-background/70" style={{ width: x(videoSpan?.startMs ?? songMs) }} />
@@ -576,6 +629,7 @@ export function LyricTimeline({
             </div>
           </div>
         </div>
+        <KaraokeLine lines={lyric} target={playerRef} offsetMs={startMs} durationMs={durationMs} className="border-t pt-3" />
         <p className="text-xs text-muted-foreground">
           Drag a piece to move it in the song, its edges to trim it. Click the ruler or a track to move the playhead. The video runs from the first piece to the last; the shaded ends are left out.
         </p>
@@ -728,19 +782,25 @@ function Waveform({ song, width, height }: { song: SongPeaks | null | "missing";
   return <canvas ref={canvas} className="absolute inset-0" style={{ width, height }} aria-hidden />;
 }
 
+/** The song's timed words (editable here: lines can be nudged) and its sections. */
 function useSongWords(songId: string) {
   const [words, setWords] = useState<Word[] | null>(null);
+  const [sections, setSections] = useState<SongSection[]>([]);
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/songs/${songId}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((s: { words?: Word[] } | null) => !cancelled && setWords(s?.words ?? []))
+      .then((s: { words?: Word[]; sections?: SongSection[] } | null) => {
+        if (cancelled) return;
+        setWords(s?.words ?? []);
+        setSections(s?.sections ?? []);
+      })
       .catch(() => !cancelled && setWords([]));
     return () => {
       cancelled = true;
     };
   }, [songId]);
-  return [words, setWords] as const;
+  return [words, setWords, sections] as const;
 }
 
 function toLines(words: Word[]): Line[] {

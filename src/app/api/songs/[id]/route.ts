@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { parseLyrics, sameWords } from "@/lib/lyrics";
 import { songAttachments } from "@/lib/song-attachments";
 import { guessedWords } from "@/lib/word-timing";
+import { detectSections } from "@/lib/song-sections";
 import { safeDataPath } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -29,6 +30,9 @@ export async function GET(_req: Request, ctx: Ctx) {
     words: words.map((w, i) => ({ ...w, guessed: guessed[i] })),
     beats: beats ? { bpm: beats.bpm, beatCount: beats.beatsMs.length, downbeatCount: beats.downbeatsMs.length, downbeatsMs: beats.downbeatsMs } : null,
     parts,
+    // The corrected sections, or else the ones found from the timing (shown as bands on the song's timelines).
+    sections: song.sections ?? detectSections({ words, lyricsText: song.lyricsText, downbeatsMs: beats?.downbeatsMs ?? [], durationMs: song.durationMs }),
+    sectionsEdited: song.sections !== null,
   });
 }
 

@@ -38,7 +38,8 @@ function PickSong() {
         <ol className="mt-3 flex flex-wrap gap-2 text-sm" aria-label="Steps">
           <StepPill n={1} label="Song" state="current" />
           <StepPill n={2} label={MAKE_STEP_LABELS.cut} state="later" />
-          <StepPill n={3} label={MAKE_STEP_LABELS.look} state="later" />
+          <StepPill n={3} label={MAKE_STEP_LABELS.style} state="later" />
+          <StepPill n={4} label={MAKE_STEP_LABELS.look} state="later" />
         </ol>
       </div>
       <section className="flex flex-col gap-3 animate-rise-in">

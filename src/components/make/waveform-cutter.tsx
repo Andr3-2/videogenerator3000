@@ -6,6 +6,8 @@ import { onSpaceKey } from "@/components/player-surface";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import { Button } from "@/components/ui/button";
+import { SectionBar } from "@/components/section-bar";
+import type { SongSection } from "@/lib/song-sections";
 import { cssVar, isDark, subscribeTheme } from "@/lib/theme";
 import { cn, formatMs } from "@/lib/utils";
 
@@ -32,13 +34,23 @@ export function WaveformCutter({
   onChange,
   lines,
   downbeats,
+  onMedia,
+  sections,
+  onSection,
 }: {
   audioUrl: string;
   value: Range;
   onChange: (r: Range) => void;
   lines: LineMark[];
   downbeats: number[];
+  /** The song's audio element, for what follows it (the karaoke line), and null when it goes away. */
+  onMedia?: (media: HTMLMediaElement | null) => void;
+  /** The song's sections, as bands over the waveform; clicking one calls onSection (with Shift held: extend). */
+  sections?: SongSection[];
+  onSection?: (index: number, extend: boolean) => void;
 }) {
+  // The part of the song the waveform shows (it scrolls when zoomed), so the section bands stay over it.
+  const [view, setView] = useState<{ start: number; end: number; duration: number } | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const ws = useRef<WaveSurfer | null>(null);
   const region = useRef<Region | null>(null);
@@ -52,9 +64,9 @@ export function WaveformCutter({
     ws.current?.setOptions(waveColors());
   }, [dark]);
   // Handlers read the latest settings through refs, so the waveform is created only once.
-  const opts = useRef({ loop, snapOn, lines, downbeats, onChange });
+  const opts = useRef({ loop, snapOn, lines, downbeats, onChange, onMedia });
   useEffect(() => {
-    opts.current = { loop, snapOn, lines, downbeats, onChange };
+    opts.current = { loop, snapOn, lines, downbeats, onChange, onMedia };
   });
   // The latest range, so a waveform built again (Next keeps pages mounted and re-runs their effects when you
   // come back) draws the part you're on now, not the one the page first opened with.
@@ -79,6 +91,7 @@ export function WaveformCutter({
       plugins: [regions],
     });
     ws.current = w;
+    opts.current.onMedia?.(w.getMediaElement());
     w.on("ready", () => {
       const r = regions.addRegion({
         start: latest.current.startMs / 1000,
@@ -89,7 +102,17 @@ export function WaveformCutter({
       });
       region.current = r;
       setReady(true);
+      readView();
     });
+    const readView = () => {
+      const duration = w.getDuration();
+      const full = w.getWrapper().scrollWidth || 1;
+      if (!duration) return;
+      const start = (w.getScroll() / full) * duration;
+      setView({ start, end: Math.min(start + (w.getWidth() / full) * duration, duration), duration });
+    };
+    w.on("scroll", (start, end) => setView({ start, end, duration: w.getDuration() }));
+    w.on("zoom", () => requestAnimationFrame(readView));
     regions.on("region-updated", (r) => {
       const o = opts.current;
       let start = r.start * 1000;
@@ -110,6 +133,7 @@ export function WaveformCutter({
     w.on("pause", () => setPlaying(false));
     return () => {
       setReady(false);
+      opts.current.onMedia?.(null);
       w.destroy();
       ws.current = null;
       region.current = null;
@@ -163,11 +187,16 @@ export function WaveformCutter({
     else r.play();
   }
 
-  const inPart = lines.filter((l) => l.startMs >= value.startMs - 50 && l.startMs < value.endMs);
-
   return (
     <div className="flex flex-col gap-3">
       <div className="relative overflow-hidden rounded-lg border bg-card px-2 py-3">
+        {sections && sections.length > 0 && view && (
+          <div className="mb-1.5 overflow-hidden">
+            <div style={{ width: `${(view.duration / Math.max(view.end - view.start, 0.001)) * 100}%`, transform: `translateX(-${(view.start / view.duration) * 100}%)` }}>
+              <SectionBar sections={sections} durationMs={view.duration * 1000} selected={value} onSection={onSection ? (i, e) => onSection(i, e.shiftKey) : undefined} />
+            </div>
+          </div>
+        )}
         <div ref={container} aria-label="Song waveform. Drag the yellow area's edges to choose the part." />
         {!ready && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Loading the waveform…</p>}
       </div>
@@ -197,16 +226,6 @@ export function WaveformCutter({
           <dd className="font-semibold tabular-nums">{formatMs(value.endMs - value.startMs)}</dd>
         </div>
       </dl>
-      <div className="rounded-md bg-secondary/60 px-3 py-2 text-sm">
-        {inPart.length ? (
-          <>
-            <span className="text-muted-foreground">Lyrics in this part: </span>
-            {inPart.map((l) => l.text).join(" / ")}
-          </>
-        ) : (
-          <span className="text-muted-foreground">No sung lines in this part: the video will have no captions.</span>
-        )}
-      </div>
     </div>
   );
 }

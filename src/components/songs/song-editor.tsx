@@ -6,6 +6,8 @@ import { ArrowLeft, AudioLines, FileUp, ListChecks, Pencil, Wand2 } from "lucide
 import { EditableTitle } from "@/components/editable-title";
 import { Segmented } from "@/components/captions/controls";
 import { LyricsCheck } from "@/components/songs/lyrics-check";
+import { SectionsEditor, SongSectionsBar } from "@/components/songs/sections-editor";
+import type { SongSection } from "@/lib/song-sections";
 import { LyricsExport } from "@/components/songs/lyrics-export";
 import { TimingEditor } from "@/components/songs/timing-editor";
 import { SongActions } from "@/components/songs/song-actions";
@@ -41,6 +43,8 @@ type Song = {
   realign: { lineIndex: number; status: "queued" | "running" | "done" | "failed"; error?: string } | null;
   words: Word[];
   beats: { bpm: number | null; beatCount: number; downbeatCount: number } | null;
+  sections: SongSection[];
+  sectionsEdited: boolean;
 };
 
 const LANGUAGES = [
@@ -61,7 +65,7 @@ export function SongEditor({ id }: { id: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false); // a ready song shows the timing check unless this is on
-  const [view, setView] = useState<"follow" | "timing">("follow");
+  const [view, setView] = useState<"follow" | "timing" | "sections">("follow");
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // An imported file waiting for "Replace" (the box already had lyrics).
@@ -263,6 +267,9 @@ export function SongEditor({ id }: { id: string }) {
       <div className="flex flex-col gap-1.5">
         <audio ref={audioRef} preload="metadata" src={`/api/songs/${id}/audio`} />
         <MediaControls target={audioRef} volume />
+        {song.analysisStatus === "ready" && song.durationMs && song.sections.length > 0 && (
+          <SongSectionsBar sections={song.sections} durationMs={song.durationMs} audio={audioRef} />
+        )}
         {song.analysisStatus === "ready" && (
           <p className="text-sm text-muted-foreground">
             Ready: {song.words.length} words timed, {song.beats?.beatCount ?? 0} beats found.
@@ -276,7 +283,7 @@ export function SongEditor({ id }: { id: string }) {
       {message && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{message}</p>}
 
       {song.analysisStatus === "ready" && !editing && song.words.length > 0 && (
-        <div className="w-80">
+        <div className="w-[26rem] max-w-full">
           <Segmented
             label="View"
             value={view}
@@ -290,12 +297,15 @@ export function SongEditor({ id }: { id: string }) {
                   return n ? `Timing (${n} to check)` : "Timing";
                 })(),
               },
+              { value: "sections", label: "Sections" },
             ]}
           />
         </div>
       )}
 
-      {song.analysisStatus === "ready" && !editing && view === "timing" ? (
+      {song.analysisStatus === "ready" && !editing && view === "sections" && song.durationMs ? (
+        <SectionsEditor songId={id} sections={song.sections} edited={song.sectionsEdited} durationMs={song.durationMs} audio={audioRef} onSaved={load} />
+      ) : song.analysisStatus === "ready" && !editing && view === "timing" ? (
         <TimingEditor
           // A fresh editor whenever the saved timing changes (after Save or a re-align).
           key={song.words.map((w) => `${w.startMs}-${w.endMs}-${w.guessed ? 1 : 0}`).join(",")}

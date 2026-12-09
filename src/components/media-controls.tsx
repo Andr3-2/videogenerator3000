@@ -3,6 +3,7 @@
 import { Pause, Play, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { mediaControl, type MediaTarget } from "@/lib/media-target";
+import { useMediaTarget } from "@/lib/use-media-target";
 import { cn, formatMs } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -38,24 +39,13 @@ export function MediaControls({
   /** Shown after the buttons, in place of the timeline and time when there's no timeline. */
   children?: React.ReactNode;
 }) {
-  const [el, setEl] = useState<MediaTarget | null>(null);
+  const el = useMediaTarget(target);
   const [playing, setPlaying] = useState(false);
   const [ms, setMs] = useState(0);
   const [total, setTotal] = useState(durationMs ?? 0);
   const [level, setLevel] = useState(1);
   const unmuted = useRef(1);
   const dragging = useRef(false);
-
-  // Notice the element when it appears or is replaced (a new source can remount it).
-  useEffect(() => {
-    const check = () => setEl((prev) => (prev === target.current ? prev : target.current));
-    const first = requestAnimationFrame(check);
-    const t = setInterval(check, 400);
-    return () => {
-      cancelAnimationFrame(first);
-      clearInterval(t);
-    };
-  }, [target]);
 
   useEffect(() => {
     const m = mediaControl(el, durationMs);
