@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, Clapperboard, ListChecks, Pencil, Wand2 } from "lucide-react";
+import { ArrowLeft, AudioLines, Clapperboard, FileUp, ListChecks, Pencil, Wand2 } from "lucide-react";
 import { EditableTitle } from "@/components/editable-title";
 import { Segmented } from "@/components/captions/controls";
 import { LyricsCheck } from "@/components/songs/lyrics-check";
+import { LyricsExport } from "@/components/songs/lyrics-export";
 import { TimingEditor } from "@/components/songs/timing-editor";
 import { SongActions } from "@/components/songs/song-actions";
 import { SongVideos } from "@/components/songs/song-videos";
@@ -13,6 +14,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/toast";
+import { LYRICS_FILE_MAX_BYTES, LYRICS_FILE_TYPES, lyricsFromFile } from "@/lib/lyrics-file";
 import { parseLyrics, toggleEmphasis } from "@/lib/lyrics";
 import { useMediaShortcuts } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
@@ -58,6 +62,9 @@ export function SongEditor({ id }: { id: string }) {
   const [editing, setEditing] = useState(false); // a ready song shows the timing check unless this is on
   const [view, setView] = useState<"follow" | "timing">("follow");
   const audioRef = useRef<HTMLAudioElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // An imported file waiting for "Replace" (the box already had lyrics).
+  const [imported, setImported] = useState<{ name: string; lines: string[] } | null>(null);
   const lastStatus = useRef<AnalysisStatus | null>(null);
   usePauseWhenHidden(audioRef);
   useMediaShortcuts(audioRef); // Space plays/pauses, ← / → jump 5 s
@@ -138,6 +145,22 @@ export function SongEditor({ id }: { id: string }) {
     await load();
   }
 
+  /** Lyrics from a subtitle, LRC or text file: into the box, to check and save (asks first if the box has lyrics). */
+  async function importFile(file: File) {
+    setMessage(null);
+    if (file.size > LYRICS_FILE_MAX_BYTES) return setMessage(`${file.name} is too big for a lyrics file.`);
+    const lines = lyricsFromFile(await file.text());
+    if (!lines.length) return setMessage(`No lyrics found in ${file.name}.`);
+    if (text.trim()) setImported({ name: file.name, lines });
+    else applyImport({ name: file.name, lines });
+  }
+  function applyImport(file: { name: string; lines: string[] }) {
+    setText(file.lines.join("\n"));
+    setDirty(true);
+    setImported(null);
+    toast({ title: `${file.lines.length} line${file.lines.length === 1 ? "" : "s"} imported from ${file.name}`, description: "Check them, then save the lyrics or analyse the song." });
+  }
+
   function onToggle(lineIndex: number, wordIndex: number) {
     const next = toggleEmphasis(text, lineIndex, wordIndex);
     setText(next);
@@ -165,6 +188,7 @@ export function SongEditor({ id }: { id: string }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <LyricsExport song={song} />
           {song.analysisStatus === "ready" && (
             <Button variant="outline" onClick={() => setEditing(!editing)}>
               {editing ? <ListChecks aria-hidden /> : <Pencil aria-hidden />}
@@ -261,7 +285,7 @@ export function SongEditor({ id }: { id: string }) {
           <Card>
             <CardHeader>
               <CardTitle>Lyrics</CardTitle>
-              <CardDescription>Paste the lyrics, one caption line per line. No lyrics? Auto-transcribe fills this box so you can correct it.</CardDescription>
+              <CardDescription>Paste the lyrics, one caption line per line, or import them from a subtitle file (.srt, .vtt, .lrc or .txt). No lyrics? Auto-transcribe fills this box so you can correct it.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <Label htmlFor="lyrics" className="sr-only">
@@ -303,6 +327,22 @@ export function SongEditor({ id }: { id: string }) {
                 <Button variant="outline" disabled={!dirty || busy || saving} onClick={() => patch({ lyricsText: text })}>
                   {saving ? "Saving…" : "Save lyrics"}
                 </Button>
+                <Button variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>
+                  <FileUp aria-hidden /> Import from a file
+                </Button>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept={LYRICS_FILE_TYPES}
+                  className="hidden"
+                  aria-hidden
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) importFile(file);
+                  }}
+                />
                 <Button variant="outline" disabled={busy} onClick={() => run("transcribe")}>
                   <Wand2 aria-hidden /> {hasLyrics ? "Transcribe again" : "Auto-transcribe"}
                 </Button>
@@ -375,6 +415,21 @@ export function SongEditor({ id }: { id: string }) {
       )}
 
       <SongVideos songId={id} />
+
+      {imported && (
+        <Dialog open onClose={() => setImported(null)} title="Replace the lyrics in the box?">
+          <p className="text-sm text-muted-foreground">
+            {imported.name} has {imported.lines.length} line{imported.lines.length === 1 ? "" : "s"}. They replace what&apos;s in the box now; nothing is saved
+            until you save the lyrics or analyse the song.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={() => setImported(null)}>
+              Keep what&apos;s there
+            </Button>
+            <Button onClick={() => applyImport(imported)}>Replace with the file&apos;s lyrics</Button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

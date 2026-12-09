@@ -33,6 +33,7 @@ So footage isn't chosen for each build: you curate the library once, and each bu
 
 - **Moods:** multi-select; a clip qualifies if it has any of the chosen moods.
 - **Repeating clips:** a clip may appear in several videos of the same batch. Within a single video the app avoids using the same clip twice in a row.
+- **Mixing sources:** clips cut from different videos (sources) are shared out evenly by source, not by clip count, so a source with 30 clips doesn't crowd out one with 3. A source comes back at most once in any 4 shots in a row; with fewer sources they take turns, and with one source the video uses it alone. A batch's videos also open on different sources. (`SOURCE_WINDOW` in `src/lib/cut-plan.ts`.)
 - **Remembering choices:** each song remembers its last build: part, moods, mode, batch size and caption styles. The next build starts from those, and you change only what you want.
 
 ## 1. Caption designer, motion and emphasis words

@@ -24,7 +24,7 @@ const abs = (stored: string) => path.join(DATA_DIR, stored);
 /** Thrown when a clip's download or conversion is paused or stopped from its page (or the clip deleted) while it runs. */
 export class ClipStopped extends Error {}
 
-function run(
+export function run(
   cmd: string,
   args: string[],
   onLine?: (line: string) => void,

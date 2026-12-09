@@ -140,7 +140,10 @@ export function lineDrag(base: TimedWord[], line: number, mode: DragMode, dms: n
   return d;
 }
 
-/** Drag word `i`: "move" keeps its length; with `ripple` (Shift) the rest of its line moves along. Edges keep MIN_WORD. */
+/**
+ * Drag word `i`: "move" keeps its length; with `ripple` (Shift) the rest of its line moves along. Edges keep MIN_WORD and
+ * stop at the neighbouring word; with `ripple` they push into it instead, squeezing it down to MIN_WORD.
+ */
 export function dragWord(base: TimedWord[], i: number, mode: DragMode, dms: number, ripple: boolean, lengthMs: number) {
   const d = [...base];
   const w = base[i];
@@ -156,9 +159,18 @@ export function dragWord(base: TimedWord[], i: number, mode: DragMode, dms: numb
     const s = Math.min(Math.max(w.startMs + dms, prevEnd), nextStart - length);
     d[i] = { ...w, startMs: Math.round(s), endMs: Math.round(s + length), guessed: false };
   } else if (mode === "start") {
-    d[i] = { ...w, startMs: Math.round(Math.min(Math.max(w.startMs + dms, prevEnd), w.endMs - MIN_WORD)), guessed: false };
+    // With `ripple` (Shift) the word before is squeezed to make room (down to MIN_WORD), for words packed together.
+    const prev = i > 0 ? base[i - 1] : null;
+    const floor = ripple && prev ? prev.startMs + MIN_WORD : prevEnd;
+    const start = Math.round(Math.min(Math.max(w.startMs + dms, floor), w.endMs - MIN_WORD));
+    d[i] = { ...w, startMs: start, guessed: false };
+    if (prev && prev.endMs > start) d[i - 1] = { ...prev, endMs: start };
   } else {
-    d[i] = { ...w, endMs: Math.round(Math.min(Math.max(w.endMs + dms, w.startMs + MIN_WORD), nextStart)), guessed: false };
+    const next = i < base.length - 1 ? base[i + 1] : null;
+    const ceiling = ripple && next ? next.endMs - MIN_WORD : nextStart;
+    const end = Math.round(Math.min(Math.max(w.endMs + dms, w.startMs + MIN_WORD), ceiling));
+    d[i] = { ...w, endMs: end, guessed: false };
+    if (next && next.startMs < end) d[i + 1] = { ...next, startMs: end };
   }
   return d;
 }

@@ -51,3 +51,24 @@ describe("POST /api/posts/bulk refuses before touching the database", () => {
     for (const body of ["{", { action: "shuffle" }]) assert.equal((await post(body)).status, 400);
   });
 });
+
+describe("parseBulkChange: one caption for many posts", () => {
+  test("accepts a caption, a title, or both", () => {
+    assert.equal(parseBulkChange({ action: "text", ids: [id(1), id(2)], text: "New caption" }, now).ok, true);
+    assert.equal(parseBulkChange({ action: "text", ids: [id(1)], text: "" }, now).ok, true);
+    assert.equal(parseBulkChange({ action: "text", ids: [id(1)], title: "A title" }, now).ok, true);
+    assert.equal(parseBulkChange({ action: "text", ids: [id(1)], text: "x", title: "A title" }, now).ok, true);
+  });
+
+  test("refuses nothing to change, a blank title or too much text", () => {
+    for (const body of [
+      { action: "text", ids: [id(1)] },
+      { action: "text", ids: [], text: "x" },
+      { action: "text", ids: [id(1)], title: "   " },
+      { action: "text", ids: [id(1)], title: "t".repeat(101) },
+      { action: "text", ids: [id(1)], text: "x".repeat(5001) },
+    ]) {
+      assert.equal(parseBulkChange(body, now).ok, false, JSON.stringify(body));
+    }
+  });
+});

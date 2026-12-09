@@ -51,6 +51,11 @@ export function ffmpegFilter(f: Framing) {
   );
 }
 
+/** ffmpegFilter for input `i` of several, ending in `[v<i>]` (a lyric video's pieces, joined after). */
+export function pieceFilter(f: Framing, i: number) {
+  return ffmpegFilter(f).replace(/\[(0:v|a|b|bg|fg|v)\]/g, (_, label: string) => (label === "0:v" ? `[${i}:v]` : `[${label}${i}]`));
+}
+
 /** A clip's start and end within its original, defaulting to the whole original (at most CLIP_MAX_MS). */
 export function trimOf(clip: { cutStartMs: number | null; cutEndMs: number | null; originalDurationMs: number | null; durationMs?: number | null }) {
   const length = clip.originalDurationMs ?? clip.durationMs ?? CLIP_MAX_MS;

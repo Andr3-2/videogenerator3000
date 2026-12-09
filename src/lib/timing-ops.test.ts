@@ -242,4 +242,28 @@ describe("dragging a word", () => {
     assert.equal(dragWord(base, 2, "end", -1000, false, LENGTH)[2].endMs, 3000 + MIN_WORD);
     assert.equal(dragWord(base, 2, "end", 1000, false, LENGTH)[2].endMs, 3300);
   });
+
+  test("Shift on an edge squeezes the neighbouring word to make room", () => {
+    const later = dragWord(base, 2, "end", 150, true, LENGTH);
+    assert.deepEqual(times(later, 1), [
+      [3000, 3350],
+      [3350, 3500],
+    ]);
+    // No further than leaving the neighbour MIN_WORD.
+    assert.deepEqual(times(dragWord(base, 2, "end", 5000, true, LENGTH), 1), [
+      [3000, 3500 - MIN_WORD],
+      [3500 - MIN_WORD, 3500],
+    ]);
+    const earlier = dragWord(base, 3, "start", -200, true, LENGTH);
+    assert.deepEqual(times(earlier, 1), [
+      [3000, 3100],
+      [3100, 3500],
+    ]);
+    assert.deepEqual(times(dragWord(base, 3, "start", -5000, true, LENGTH), 1), [
+      [3000, 3000 + MIN_WORD],
+      [3000 + MIN_WORD, 3500],
+    ]);
+    // Across a line break too: the first word of line 1 squeezes the last of line 0.
+    assert.deepEqual(times(dragWord(base, 2, "start", -1700, true, LENGTH), 0)[1], [1300, 1300 + MIN_WORD]);
+  });
 });

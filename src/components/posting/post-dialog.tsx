@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import type { PlatformId } from "@/lib/platforms";
-import { EVERY_DAYS, everyLabel, localDate, PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS, scheduleTimes, type PostingDefaults } from "@/lib/posting";
+import { CAPTION_LIMITS, EVERY_DAYS, everyLabel, localDate, PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS, scheduleTimes, type PostingDefaults } from "@/lib/posting";
 import { cn } from "@/lib/utils";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
@@ -18,7 +18,6 @@ export type PostableVideo = { id: string; index: number };
 type Settings = { band: { id: string; name: string; postText: string | null } | null; key: string | null; defaults: PostingDefaults };
 type Existing = { platform: PlatformId; scheduledAt: string };
 
-const LIMITS: Record<PlatformId, number> = { instagram: 2200, tiktok: 2200, youtube: 5000 };
 const when = (d: Date) => d.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Post some videos: which platforms, now or on a rhythm per platform, and the text for each platform. */
@@ -101,7 +100,7 @@ export function PostDialog({
   }
 
   const count = chosen.length * sorted.length;
-  const tooLong = chosen.some((p) => captions[p].length > LIMITS[p]);
+  const tooLong = chosen.some((p) => captions[p].length > CAPTION_LIMITS[p]);
   const needsTitle = chosen.includes("youtube") && !title.trim();
 
   async function submit() {
@@ -250,8 +249,8 @@ export function PostDialog({
                   <label key={p} className="flex flex-col gap-1 text-sm">
                     <span className="flex justify-between font-medium">
                       {PLATFORM_NAME[p]} {p === "youtube" ? "description" : "caption"}
-                      <span className={cn("font-normal tabular-nums", captions[p].length > LIMITS[p] ? "text-red-700" : "text-muted-foreground")}>
-                        {captions[p].length}/{LIMITS[p]}
+                      <span className={cn("font-normal tabular-nums", captions[p].length > CAPTION_LIMITS[p] ? "text-red-700" : "text-muted-foreground")}>
+                        {captions[p].length}/{CAPTION_LIMITS[p]}
                       </span>
                     </span>
                     <textarea

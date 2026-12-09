@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { LyricVideoInput, lyricLength } from "@/lib/lyric-video";
+import { checkPieces, LyricVideoInput, lyricRange, piecesForVideo } from "@/lib/lyric-video";
 import { enqueueRender } from "@/lib/queue";
 
-// Start a lyric video (src/lib/lyric-video.ts): a library video as the whole background from footageStartMs, the song
-// from songStartMs, captions in one style, until the song or the footage ends. One build with one video.
+// Start a lyric video (src/lib/lyric-video.ts): a stretch of the song with pieces of one library video laid on it
+// (song time), captions in one style. One build with one video.
 export async function POST(request: Request) {
   const parsed = LyricVideoInput.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Choose a video, a song, both start points and a caption style." }, { status: 400 });
+  if (!parsed.success) return Response.json({ error: "Choose a video, a song, where the footage goes and a caption style." }, { status: 400 });
   const b = parsed.data;
 
   const [song, source, style] = await Promise.all([
@@ -24,8 +24,13 @@ export async function POST(request: Request) {
     return Response.json({ error: "Wait until the video has finished processing." }, { status: 409 });
   if (!style) return Response.json({ error: "That caption style no longer exists." }, { status: 404 });
 
-  const length = lyricLength({ songMs: song.durationMs, songStartMs: b.songStartMs, footageMs, footageStartMs: b.footageStartMs });
-  if (!length.ok) return Response.json({ error: length.error }, { status: 400 });
+  const range = lyricRange(song.durationMs, b.songStartMs, b.songEndMs);
+  if (!range.ok) return Response.json({ error: range.error }, { status: 400 });
+  const wrong = checkPieces(b.pieces, song.durationMs, footageMs);
+  if (wrong) return Response.json({ error: wrong }, { status: 400 });
+  const songEndMs = b.songStartMs + range.durationMs;
+  const pieces = piecesForVideo(b.pieces, b.songStartMs, songEndMs);
+  if (!pieces.length) return Response.json({ error: "No footage falls inside the part of the song the video covers." }, { status: 400 });
 
   const { build, video } = await db.transaction(async (tx) => {
     const [build] = await tx
@@ -35,8 +40,8 @@ export async function POST(request: Request) {
         songId: song.id,
         songTitle: song.title,
         partId: null,
-        startMs: length.songStartMs,
-        endMs: length.songEndMs,
+        startMs: b.songStartMs,
+        endMs: songEndMs,
         mode: "lyric",
         moodIds: [],
         captionStyleIds: [b.captionStyleId],
@@ -50,12 +55,12 @@ export async function POST(request: Request) {
         buildId: build.id,
         index: 1,
         spec: {
-          durationMs: length.durationMs,
+          durationMs: range.durationMs,
           cuts: [],
           captionStyleId: b.captionStyleId,
-          startMs: length.songStartMs,
-          endMs: length.songEndMs,
-          background: { sourceId: source.id, fromMs: b.footageStartMs },
+          startMs: b.songStartMs,
+          endMs: songEndMs,
+          background: { sourceId: source.id, fromMs: pieces[0].footageMs, pieces, songPieces: b.pieces },
         },
         overlayWarnings: [],
       })
@@ -63,5 +68,5 @@ export async function POST(request: Request) {
     return { build, video };
   });
   await enqueueRender({ videoId: video.id });
-  return Response.json({ buildId: build.id, videoId: video.id, durationMs: length.durationMs, endsWith: length.endsWith }, { status: 201 });
+  return Response.json({ buildId: build.id, videoId: video.id, durationMs: range.durationMs }, { status: 201 });
 }

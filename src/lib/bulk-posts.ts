@@ -13,6 +13,15 @@ const Body = z.discriminatedUnion("action", [
       .max(1000),
   }),
   z.object({ action: z.literal("remove"), ids: z.array(z.uuid()).min(1).max(1000) }),
+  // One caption for all of them (and a YouTube title, which only YouTube posts take). Leave one out to keep it.
+  z
+    .object({
+      action: z.literal("text"),
+      ids: z.array(z.uuid()).min(1).max(1000),
+      text: z.string().max(5000).optional(),
+      title: z.string().trim().min(1).max(100).optional(),
+    })
+    .refine((b) => b.text !== undefined || b.title !== undefined),
 ]);
 export type BulkChange = z.infer<typeof Body>;
 

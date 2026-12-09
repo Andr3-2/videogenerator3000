@@ -9,9 +9,10 @@ import { withDefaults } from "../src/lib/caption-settings";
 import { FALLBACK_FONT, fontInfo } from "../src/lib/fonts";
 import { DATA_DIR, dirs } from "../src/lib/storage";
 import type { CaptionVideoProps } from "../src/remotion/caption-video";
-import { ffmpegFilter } from "../src/lib/clip-framing";
+import { ffmpegFilter, pieceFilter } from "../src/lib/clip-framing";
+import { backgroundShots, type LyricPiece } from "../src/lib/lyric-video";
 import { backgroundFile } from "../src/lib/lyric-video-files";
-import { ClipStopped, runSeeking } from "./clips";
+import { ClipStopped, run, runSeeking } from "./clips";
 
 // The worker reaches the web app over the Docker network for audio and fonts.
 const APP_URL = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -95,9 +96,11 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
       toMs: c.toMs,
       offsetMs: c.clipOffsetMs,
     }));
-  // A lyric video: one stretch of a library video is the whole background, made vertical first (below).
+  // A lyric video: pieces of a library video, joined back to back into one vertical background first (below), each
+  // shown at its place in the video. Older lyric videos have one piece: the footage from fromMs.
   const background = video.spec.background;
-  if (background) clips = [{ src: `${APP_URL}/api/videos/${videoId}/background`, fromMs: 0, toMs: video.spec.durationMs, offsetMs: 0 }];
+  const pieces = background ? (background.pieces ?? [{ atMs: 0, footageMs: background.fromMs, lengthMs: video.spec.durationMs }]) : [];
+  if (background) clips = backgroundShots(pieces).map((s) => ({ src: `${APP_URL}/api/videos/${videoId}/background`, ...s }));
 
   const inputProps: CaptionVideoProps = {
     words: songWords.map((w) => ({
@@ -141,7 +144,7 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
   // With a background to make, that's the first 30% of the progress.
   const share = background ? 0.3 : 0;
   try {
-    if (background) await makeBackground(background, video.spec.durationMs, bgPath, (p) => onProgress(p * share), bgStop.signal);
+    if (background) await makeBackground(background.sourceId, pieces, bgPath, (p) => onProgress(p * share), bgStop.signal);
     return await renderWith(inputProps, finalPath, partPath, (p) => onProgress(share + p * (1 - share)), cancelSignal, () => cancelled);
   } catch (err) {
     if (cancelled || err instanceof ClipStopped) {
@@ -156,27 +159,34 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
   }
 }
 
-/** The lyric video's background: `durationMs` of the library video from `fromMs`, framed like it (crop or blur), 1080 x 1920. */
-async function makeBackground(bg: { sourceId: string; fromMs: number }, durationMs: number, out: string, onProgress: (p: number) => void, signal: AbortSignal) {
-  const source = await db.query.clips.findFirst({ where: eq(schema.clips.id, bg.sourceId) });
+/**
+ * The lyric video's background: its pieces of the library video back to back, each framed like the video (crop or
+ * blur), 1080 x 1920. One piece uses runSeeking, which falls back to decoding from the start when a file can't jump.
+ */
+async function makeBackground(sourceId: string, pieces: LyricPiece[], out: string, onProgress: (p: number) => void, signal: AbortSignal) {
+  const source = await db.query.clips.findFirst({ where: eq(schema.clips.id, sourceId) });
   if (!source?.originalPath) throw new Error("The background video was deleted from the library.");
   const original = path.join(DATA_DIR, source.originalPath);
-  await runSeeking(
-    [
-      "-y", "-v", "error", "-progress", "pipe:1", "-nostats",
-      "-i", original, "-t", String(durationMs / 1000),
-      "-filter_complex", ffmpegFilter(source), "-map", "[v]", "-an",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "30", "-movflags", "+faststart",
-      `${out}.part.mp4`,
-    ],
-    original,
-    bg.fromMs / 1000,
-    (line) => {
-      const m = line.match(/^out_time_us=(\d+)/);
-      if (m) onProgress(Math.min(Number(m[1]) / 1000 / durationMs, 1));
-    },
-    signal,
-  );
+  const totalMs = pieces.reduce((s, p) => s + p.lengthMs, 0);
+  const progress = (line: string) => {
+    const m = line.match(/^out_time_us=(\d+)/);
+    if (m) onProgress(Math.min(Number(m[1]) / 1000 / totalMs, 1));
+  };
+  const encode = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "30", "-movflags", "+faststart", `${out}.part.mp4`];
+  if (pieces.length === 1) {
+    const [p] = pieces;
+    await runSeeking(
+      ["-y", "-v", "error", "-progress", "pipe:1", "-nostats", "-i", original, "-t", String(p.lengthMs / 1000), "-filter_complex", ffmpegFilter(source), "-map", "[v]", ...encode],
+      original,
+      p.footageMs / 1000,
+      progress,
+      signal,
+    );
+  } else {
+    const inputs = pieces.flatMap((p) => ["-ss", String(p.footageMs / 1000), "-t", String(p.lengthMs / 1000), "-i", original]);
+    const filter = [...pieces.map((_, i) => pieceFilter(source, i)), `${pieces.map((_, i) => `[v${i}]`).join("")}concat=n=${pieces.length}:v=1:a=0[v]`].join(";");
+    await run("ffmpeg", ["-y", "-v", "error", "-progress", "pipe:1", "-nostats", ...inputs, "-filter_complex", filter, "-map", "[v]", ...encode], progress, undefined, signal);
+  }
   await rename(`${out}.part.mp4`, out);
 }
 

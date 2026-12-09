@@ -72,9 +72,12 @@ export function PostItem({
   onChanged,
   selected,
   onSelect,
+  showText,
 }: {
   post: PostRow;
   showVideo?: boolean;
+  /** Show the start of the caption (and the YouTube title), to check them at a glance. */
+  showText?: boolean;
   onChanged: () => void;
   /** With onSelect: a tick box to pick the post for changes to many at once (Posts page). */
   selected?: boolean;
@@ -203,6 +206,12 @@ export function PostItem({
             ))}
         </span>
       </div>
+      {showText && (post.title || post.text) && (
+        <p className="truncate text-xs text-muted-foreground" title={[post.title, post.text].filter(Boolean).join("\n\n")}>
+          {post.title && <span className="font-medium text-foreground">{post.title} · </span>}
+          {post.text?.replace(/\s+/g, " ")}
+        </p>
+      )}
       {moving !== null && (
         <form
           className="flex flex-wrap items-center gap-2"

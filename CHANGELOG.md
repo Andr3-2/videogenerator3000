@@ -4,6 +4,22 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.6.0 — 2026-12-09
+
+### New
+- Lyric videos get a timeline: lay pieces of the footage on the song, move, trim, split and slide them until the singing lines up with the lyrics, and nudge lyric lines while you watch. Undo and Redo, zoom, and edges that snap to lyric lines. Your timeline is kept until you render.
+- Posts page: posts are grouped by song or batch, then by platform, so you can change the caption of a whole group at once. Filter the posts by platform, like in the calendar.
+- Import a song's lyrics from a file (.srt, .vtt, .lrc or .txt), and export them as subtitles (.srt, .vtt), synced lyrics (.lrc) or plain text from the song page.
+- A seek bar under the caption preview, to jump to any part of the song.
+- Timing editor: very short words are easy to fix. Zoom in closer, grab the selected word's edges even when it's a sliver, Shift-drag an edge to squeeze the next word, double-click a word to zoom to it, or move its start and end with the buttons under the timeline.
+
+### Changed
+- Videos made from several source videos mix them: the same source shows up at most once in any four shots in a row.
+- The timing editor and the lyric-video timeline no longer lag on long songs, and the waveform loads in a moment instead of downloading the whole song.
+
+### Fixed
+- Playing a video file could stop with "Controller is already closed".
+
 ## 0.5.1 — 2026-12-07
 
 ### New

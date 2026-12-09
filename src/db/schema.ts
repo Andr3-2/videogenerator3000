@@ -262,9 +262,16 @@ export type VideoSpec = {
   endMs?: number;
   partId?: string | null;
   partName?: string | null;
-  // A lyric video: this library video (a source or a clip) from fromMs is the whole background, made vertical by the
-  // worker before rendering; cuts is empty.
-  background?: { sourceId: string; fromMs: number };
+  // A lyric video: this library video (a source or a clip) is the background, made vertical by the worker before
+  // rendering; cuts is empty. `pieces` (video time, src/lib/lyric-video.ts) place stretches of it on the video, with the
+  // plain background between them; without them (older videos) the footage plays from fromMs to the end.
+  // `songPieces` keep the editor's pieces in song time, so "Make again" can open the timeline as it was.
+  background?: {
+    sourceId: string;
+    fromMs: number;
+    pieces?: { atMs: number; footageMs: number; lengthMs: number }[];
+    songPieces?: { atMs: number; footageMs: number; lengthMs: number }[];
+  };
 };
 
 export const videos = pgTable(

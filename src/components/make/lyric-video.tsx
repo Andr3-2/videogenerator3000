@@ -1,31 +1,42 @@
 "use client";
 
-import { ArrowLeft, Check, Clapperboard, Film, Music, Pause, Play, Type } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Film, Music, SlidersHorizontal, Type } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleThumbnail } from "@/components/captions/style-thumbnail";
 import type { Clip } from "@/components/library/clip-library";
-import { PlayerSurface } from "@/components/player-surface";
 import { refreshStatus } from "@/components/shell/status";
-import { TimeInput } from "@/components/time-input";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import type { CaptionSettings } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
-import { lyricLength } from "@/lib/lyric-video";
-import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
+import { checkPieces, defaultPieces, lyricRange, piecesForVideo } from "@/lib/lyric-video";
 import { cn, formatMs } from "@/lib/utils";
 import { sampleWords } from "@/remotion/timeline";
+import { LyricTimeline, type LyricDraft } from "./lyric-timeline";
 
-// Make a lyric video (src/lib/lyric-video.ts): 1. a video from the library, 2. a song, 3. where each starts, 4. a
-// caption style, then render the whole thing (pieces cut from a source aren't listed: their source is): until the song or the footage ends, whichever is first.
+// Make a lyric video (src/lib/lyric-video.ts): 1. a video from the library (pieces cut from a source aren't listed:
+// their source is), 2. a song, 3. a caption style, 4. the timeline: where the footage goes on the song. The timeline is
+// kept in this browser per video and song, so leaving the page doesn't lose it.
 
 type Song = { id: string; title: string; durationMs: number | null; analysisStatus: string };
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
 
 const mmss = (ms: number) => formatMs(ms).split(".")[0];
+const draftKey = (sourceId: string, songId: string) => `lyric-draft:${sourceId}:${songId}`;
+
+/** The saved timeline for this video and song, if it still fits them; else the footage from its start under the whole song. */
+function loadDraft(sourceId: string, songId: string, songMs: number, footageMs: number): LyricDraft {
+  try {
+    const saved = JSON.parse(localStorage.getItem(draftKey(sourceId, songId)) ?? "null") as LyricDraft | null;
+    if (saved && Array.isArray(saved.pieces) && lyricRange(songMs, saved.startMs, saved.endMs).ok && !checkPieces(saved.pieces, songMs, footageMs)) return saved;
+  } catch {
+    // unreadable: start again
+  }
+  return { pieces: defaultPieces(songMs, footageMs), startMs: 0, endMs: songMs };
+}
 
 export function LyricVideoMaker({ initialSource }: { initialSource: string | null }) {
   const router = useRouter();
@@ -36,8 +47,8 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
   const [sourceId, setSourceId] = useState<string | null>(initialSource);
   const [songId, setSongId] = useState<string | null>(null);
   const [styleId, setStyleId] = useState<string | null>(null);
-  const [footageStartS, setFootageStartS] = useState(0);
-  const [songStartS, setSongStartS] = useState(0);
+  const [draft, setDraft] = useState<{ key: string; value: LyricDraft } | null>(null);
+  const [dirtyTiming, setDirtyTiming] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,20 +67,46 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
   const source = videos?.find((v) => v.id === sourceId) ?? null;
   const song = songs?.find((s) => s.id === songId) ?? null;
   const footageMs = source ? (source.originalDurationMs ?? source.durationMs ?? 0) : 0;
-  const length =
-    source && song?.durationMs
-      ? lyricLength({ songMs: song.durationMs, songStartMs: songStartS * 1000, footageMs, footageStartMs: footageStartS * 1000 })
-      : null;
-  const ready = !!(source && song && styleId && length?.ok);
+  const songMs = song?.durationMs ?? 0;
+  const key = source && song && songMs ? draftKey(source.id, song.id) : null;
+  // A new video or song: its own timeline (the saved one, or a fresh one).
+  const timeline = key && draft?.key === key ? draft.value : key ? loadDraft(source!.id, song!.id, songMs, footageMs) : null;
+  function setTimeline(value: LyricDraft) {
+    if (!key) return;
+    setDraft({ key, value });
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // storage full or off: the timeline lasts until the page is closed
+    }
+  }
+  const style = styles?.find((s) => s.id === styleId) ?? styles?.[0] ?? null;
+  const font = fonts.find((f) => f.id === style?.fontId) ?? FALLBACK_FONT;
+  const range = timeline ? lyricRange(songMs, timeline.startMs, timeline.endMs) : null;
+  const inVideo = timeline ? piecesForVideo(timeline.pieces, timeline.startMs, timeline.endMs) : [];
+  const blocker = !source
+    ? "Pick a video."
+    : !song
+      ? "Pick a song."
+      : !styleId
+        ? "Pick a caption style."
+        : range && !range.ok
+          ? range.error
+          : !inVideo.length
+            ? "Put some footage on the song."
+            : dirtyTiming
+              ? "Save or undo the lyric timing first."
+              : null;
+  const ready = !blocker && !!timeline;
 
   async function render() {
-    if (!ready) return;
+    if (!ready || !timeline) return;
     setStarting(true);
     setError(null);
     const res = await fetch("/api/builds/lyric", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sourceId, songId, footageStartMs: footageStartS * 1000, songStartMs: songStartS * 1000, captionStyleId: styleId }),
+      body: JSON.stringify({ sourceId, songId, captionStyleId: styleId, songStartMs: timeline.startMs, songEndMs: timeline.endMs, pieces: timeline.pieces }),
     });
     const body = await res.json().catch(() => null);
     setStarting(false);
@@ -78,9 +115,8 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
     toast({ title: "Lyric video rendering", description: `${mmss(body.durationMs)} long. It's on its page while it renders.` });
     router.push(`/videos/${body.videoId}`);
   }
-
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <Link href="/" className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Songs
       </Link>
@@ -88,14 +124,17 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight">Lyric video</h1>
           <p className="text-sm text-muted-foreground">
-            {length?.ok
-              ? `${mmss(length.durationMs)} long: it ends when the ${length.endsWith === "song" ? "song" : "footage"} ends.`
-              : "One video from your library behind the whole song, with its lyrics."}
+            {range?.ok && timeline
+              ? `${mmss(range.durationMs)} long, ${inVideo.length} piece${inVideo.length === 1 ? "" : "s"} of footage.`
+              : "One video from your library behind a song, cut and lined up with its lyrics."}
           </p>
         </div>
-        <Button onClick={render} disabled={!ready || starting}>
-          {starting ? <Spinner aria-hidden /> : <Clapperboard aria-hidden />} Render lyric video
-        </Button>
+        <span className="flex flex-wrap items-center gap-2">
+          {blocker && <span className="text-sm text-muted-foreground">{blocker}</span>}
+          <Button onClick={render} disabled={!ready || starting}>
+            {starting ? <Spinner aria-hidden /> : <Clapperboard aria-hidden />} Render lyric video
+          </Button>
+        </span>
       </div>
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
 
@@ -119,7 +158,6 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
                   aria-pressed={v.id === sourceId}
                   onClick={() => {
                     setSourceId(v.id);
-                    setFootageStartS(0);
                   }}
                   className="group flex w-full flex-col gap-1 text-left text-xs"
                 >
@@ -160,7 +198,6 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
                     disabled={!analysed}
                     onClick={() => {
                       setSongId(s.id);
-                      setSongStartS(0);
                     }}
                     className={cn(
                       "flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm disabled:opacity-50",
@@ -185,39 +222,31 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
         )}
       </Section>
 
-      <Section n={3} Icon={Play} title="Where each starts" done={!!length?.ok}>
-        {!source || !song ? (
-          <p className="text-sm text-muted-foreground">Pick a video and a song first.</p>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            <StartPicker
-              key={`v-${source.id}`}
-              kind="video"
-              src={`/api/clips/${source.id}/original`}
-              label="The footage starts at"
-              lengthMs={footageMs}
-              seconds={footageStartS}
-              onChange={setFootageStartS}
-            />
-            <StartPicker
-              key={`a-${song.id}`}
-              kind="audio"
-              src={`/api/songs/${song.id}/audio`}
-              label="The song starts at"
-              lengthMs={song.durationMs ?? 0}
-              seconds={songStartS}
-              onChange={setSongStartS}
-            />
-            {length && !length.ok && <p className="text-sm text-red-800 md:col-span-2">{length.error}</p>}
-          </div>
-        )}
-      </Section>
-
-      <Section n={4} Icon={Type} title="Pick a caption style" done={!!styleId}>
+      <Section n={3} Icon={Type} title="Pick a caption style" done={!!styleId}>
         {styles === null ? <Loading /> : <StylePicker styles={styles} fonts={fonts} value={styleId} onChange={setStyleId} />}
       </Section>
 
-      <div className="flex justify-end border-t pt-4">
+      <Section n={4} Icon={SlidersHorizontal} title="Line the footage up with the song" done={!!timeline && !!range?.ok && inVideo.length > 0 && !dirtyTiming}>
+        {!source || !song || !timeline ? (
+          <p className="text-sm text-muted-foreground">Pick a video and a song first.</p>
+        ) : !style ? (
+          <p className="text-sm text-muted-foreground">Make a caption style first, under Caption styles.</p>
+        ) : (
+          <LyricTimeline
+            key={key}
+            source={{ id: source.id, name: source.name, footageMs }}
+            song={{ id: song.id, title: song.title, durationMs: songMs }}
+            style={style.settings}
+            font={font}
+            draft={timeline}
+            onDraft={setTimeline}
+            onDirtyTiming={setDirtyTiming}
+          />
+        )}
+      </Section>
+
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+        {blocker && <span className="text-sm text-muted-foreground">{blocker}</span>}
         <Button onClick={render} disabled={!ready || starting}>
           {starting ? <Spinner aria-hidden /> : <Clapperboard aria-hidden />} Render lyric video
         </Button>
@@ -247,79 +276,6 @@ function Section({ n, Icon, title, done, children }: { n: number; Icon: typeof F
 }
 
 const Loading = () => <div className="h-24 animate-pulse rounded-lg bg-secondary/60" aria-hidden />;
-
-/** A player for the footage or the song, with "Start here" to take the playhead as the start point. */
-function StartPicker({
-  kind,
-  src,
-  label,
-  lengthMs,
-  seconds,
-  onChange,
-}: {
-  kind: "video" | "audio";
-  src: string;
-  label: string;
-  lengthMs: number;
-  seconds: number;
-  onChange: (s: number) => void;
-}) {
-  const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
-  const [playing, setPlaying] = useState(false);
-  usePauseWhenHidden(media);
-  const maxS = Math.max(Math.floor(lengthMs / 1000) - 1, 0);
-  const events = {
-    onPlay: () => setPlaying(true),
-    onPause: () => setPlaying(false),
-    preload: "metadata" as const,
-  };
-  return (
-    <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm">
-      <span className="font-medium">{label}</span>
-      {kind === "video" ? (
-        <PlayerSurface target={media} keyboard={false} className="overflow-hidden rounded-lg bg-black">
-          <video ref={media} src={src} className="aspect-video w-full object-contain" playsInline {...events} />
-        </PlayerSurface>
-      ) : (
-        <>
-          <audio ref={media} src={src} {...events} />
-          <Button
-            variant="outline"
-            size="sm"
-            className="self-start"
-            onClick={() => (playing ? media.current?.pause() : media.current?.play().catch(() => undefined))}
-          >
-            {playing ? <Pause aria-hidden /> : <Play aria-hidden />} {playing ? "Pause" : "Play the song"}
-          </Button>
-        </>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <TimeInput seconds={seconds} max={maxS} onChange={onChange} label={label} />
-        <span className="text-xs text-muted-foreground">of {mmss(lengthMs)}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          onClick={() => onChange(Math.min(Math.floor(media.current?.currentTime ?? 0), maxS))}
-          title="Use where it's playing now"
-        >
-          Start here
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            if (!media.current) return;
-            media.current.currentTime = seconds;
-            media.current.play().catch(() => undefined);
-          }}
-        >
-          Play from {mmss(seconds * 1000)}
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 function StylePicker({ styles, fonts, value, onChange }: { styles: Style[]; fonts: FontInfo[]; value: string | null; onChange: (id: string) => void }) {
   const words = useMemo(() => sampleWords(), []);

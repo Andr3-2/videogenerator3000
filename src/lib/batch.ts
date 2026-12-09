@@ -1,5 +1,5 @@
 // The batch generator: turns one set of choices into N different videos.
-import { planCuts, seeded, type ClipCut, type Pacing, type PoolClip } from "@/lib/cut-plan";
+import { planCuts, seeded, sourceOf, type ClipCut, type Pacing, type PoolClip } from "@/lib/cut-plan";
 
 export const BATCH_SIZES = [5, 10, 15, 20] as const;
 export type BatchSize = (typeof BATCH_SIZES)[number];
@@ -39,10 +39,15 @@ export function planBatch({
   // Styles: every style used as evenly as possible, in a shuffled order.
   const styles: string[] = [];
   while (styles.length < size) styles.push(...shuffle(styleIds));
-  // Opening clips: a shuffled round of the pool, so neighbours in the batch don't open alike.
+  // Opening clips: shuffled rounds of the sources, a different clip of each source every round, so neighbours in the
+  // batch don't open alike and a source with many clips doesn't open most of them.
   const usable = pool.filter((c) => (c.durationMs ?? 0) >= 500);
+  const bySource = new Map<string, string[]>();
+  for (const c of shuffle(usable)) bySource.set(sourceOf(c), [...(bySource.get(sourceOf(c)) ?? []), c.id]);
   const openers: string[] = [];
-  while (usable.length && openers.length < size) openers.push(...shuffle(usable.map((c) => c.id)));
+  for (let round = 0; usable.length && openers.length < size; round++) {
+    for (const ids of shuffle([...bySource.values()])) openers.push(ids[round % ids.length]);
+  }
 
   return Array.from({ length: size }, (_, i) => {
     const part = i % parts.length;

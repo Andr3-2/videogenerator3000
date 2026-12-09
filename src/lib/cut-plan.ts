@@ -2,7 +2,12 @@
 // Shared by the preview (step-by-step) and the build, so the render matches what was previewed.
 
 export type ClipCut = { clipId: string; fromMs: number; toMs: number; clipOffsetMs: number };
-export type PoolClip = { id: string; durationMs: number | null };
+/** `sourceId`: the video the clip was cut from (its parent); clips without one are their own source. */
+export type PoolClip = { id: string; durationMs: number | null; sourceId?: string | null };
+
+/** A source comes back at most once in this many shots in a row, while there are enough sources to go round. */
+export const SOURCE_WINDOW = 4;
+export const sourceOf = (c: PoolClip) => c.sourceId ?? c.id;
 
 export type Pacing = "steady" | "smart" | "energy";
 /** How long shots aim to last: slow (about 6 s), medium (about 3 s) or fast (about 1.5 s, often every bar). */
@@ -37,7 +42,10 @@ export function cutPoints(durationMs: number, downbeatsMs: number[], pacing: Pac
 }
 
 /**
- * Pick a clip for every shot: random from the pool, never the same clip twice in a row, long enough if possible.
+ * Pick a clip for every shot, never the same clip twice in a row, long enough if possible.
+ * Sources are shared out evenly, not by how many clips they have (a source with 30 clips doesn't crowd out one with 3):
+ * pick the least-used source among those not seen in the last `SOURCE_WINDOW - 1` shots, then an unused clip from it.
+ * With fewer sources than that, the window shrinks so the same source may follow itself only when it must.
  * `firstClipId` opens the video with that clip (batches use it so their videos start differently).
  */
 export function planCuts(
@@ -51,6 +59,14 @@ export function planCuts(
   if (!usable.length) return [];
   const edges = [0, ...cutPoints(durationMs, downbeatsMs, pacing), durationMs];
   const cuts: ClipCut[] = [];
+  const recentSources: string[] = [];
+  const sourceUses = new Map<string, number>();
+  const clipUses = new Map<string, number>();
+  const pickOne = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
+  const fewest = <T,>(list: T[], count: (x: T) => number) => {
+    const min = Math.min(...list.map(count));
+    return list.filter((x) => count(x) === min);
+  };
   let previous: string | null = null;
   for (let i = 0; i < edges.length - 1; i++) {
     const fromMs = edges[i];
@@ -61,10 +77,27 @@ export function planCuts(
     const longEnough = candidates.filter((c) => (c.durationMs ?? 0) >= length);
     const choices = longEnough.length ? longEnough : candidates;
     const first = i === 0 && firstClipId ? usable.find((c) => c.id === firstClipId) : undefined;
-    const clip = first ?? choices[Math.floor(random() * choices.length)];
+    let clip = first;
+    if (!clip) {
+      // Leave out the sources of the last shots, as many as still leaves something to pick.
+      let fresh = choices;
+      for (let back = Math.min(SOURCE_WINDOW - 1, recentSources.length); back > 0; back--) {
+        const recent = new Set(recentSources.slice(-back));
+        const left = choices.filter((c) => !recent.has(sourceOf(c)));
+        if (left.length) {
+          fresh = left;
+          break;
+        }
+      }
+      const source = pickOne(fewest([...new Set(fresh.map(sourceOf))], (s) => sourceUses.get(s) ?? 0));
+      clip = pickOne(fewest(fresh.filter((c) => sourceOf(c) === source), (c) => clipUses.get(c.id) ?? 0));
+    }
     const spare = Math.max((clip.durationMs ?? 0) - length, 0);
     cuts.push({ clipId: clip.id, fromMs, toMs, clipOffsetMs: Math.round(random() * spare) });
     previous = clip.id;
+    recentSources.push(sourceOf(clip));
+    sourceUses.set(sourceOf(clip), (sourceUses.get(sourceOf(clip)) ?? 0) + 1);
+    clipUses.set(clip.id, (clipUses.get(clip.id) ?? 0) + 1);
   }
   return cuts;
 }

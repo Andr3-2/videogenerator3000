@@ -9,6 +9,8 @@ export const PLATFORM_COLOR: Record<PlatformId, string> = {
   tiktok: "var(--platform-tiktok)",
 };
 export const PLATFORM_NAME: Record<PlatformId, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
+/** The longest caption each platform takes. */
+export const CAPTION_LIMITS: Record<PlatformId, number> = { instagram: 2200, tiktok: 2200, youtube: 5000 };
 export const EVERY_DAYS = [1, 2, 3, 4, 7] as const;
 export type EveryDays = (typeof EVERY_DAYS)[number];
 

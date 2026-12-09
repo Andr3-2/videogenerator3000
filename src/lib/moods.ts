@@ -36,7 +36,7 @@ export async function addClipMoods(clipId: string, moodIds: string[]) {
 export async function clipsWithMoods(moodIds: string[]) {
   if (!moodIds.length) return [];
   return db
-    .selectDistinct({ id: schema.clips.id, durationMs: schema.clips.durationMs })
+    .selectDistinct({ id: schema.clips.id, durationMs: schema.clips.durationMs, sourceId: schema.clips.parentId })
     .from(schema.clips)
     .innerJoin(schema.clipMoods, eq(schema.clipMoods.clipId, schema.clips.id))
     .where(and(inArray(schema.clipMoods.moodId, moodIds), eq(schema.clips.status, "done"), eq(schema.clips.isSource, false)));

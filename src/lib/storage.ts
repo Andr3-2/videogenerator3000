@@ -11,6 +11,7 @@ export const dirs = {
   fonts: path.join(DATA_DIR, "fonts"),
   renders: path.join(DATA_DIR, "renders"),
   bands: path.join(DATA_DIR, "bands"), // logos
+  peaks: path.join(DATA_DIR, "peaks"), // waveforms worked out from songs (cache: safe to delete)
 };
 
 export async function ensureDir(dir: string) {
