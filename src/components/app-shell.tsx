@@ -8,7 +8,8 @@ import { ActivityTrace } from "@/components/shell/activity-trace";
 import { BandPicker } from "@/components/shell/band-picker";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { isRail, openPalette, openShortcuts, subscribeRail, toggleRail } from "@/components/shell/events";
-import { isActive, isFocusPage, navFor, type NavItem } from "@/components/shell/nav";
+import { isActive, isFocusPage, NAV_GROUPS, navFor, type NavItem } from "@/components/shell/nav";
+import { ErrorDialog } from "@/components/shell/error-dialog";
 import { ShortcutsDialog } from "@/components/shell/shortcuts";
 import { setupProgress, useAppStatus, type AppStatus } from "@/components/shell/status";
 import { StatusEffects } from "@/components/shell/status-effects";
@@ -38,6 +39,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Suspense>
         <StatusEffects />
       </Suspense>
+      <Suspense>
+        <ErrorDialog />
+      </Suspense>
     </div>
   );
 }
@@ -65,64 +69,92 @@ function badgeFor(item: NavItem, status: AppStatus | null) {
   return null;
 }
 
-/** The menu links. `foldable`: the sidebar's links, which hide their names when folded; otherwise names always show. */
-function NavList({ pathname, foldable, onNavigate }: { pathname: string | null; foldable: boolean; onNavigate?: () => void }) {
+/**
+ * The menu links, in their groups (Generate, Assets, Share). `foot`: only the ungrouped ones (Settings), shown at the
+ * bottom of the menu. `foldable`: the sidebar's links, which hide their names when folded; otherwise names always show.
+ */
+function NavList({ pathname, foldable, onNavigate, foot = false }: { pathname: string | null; foldable: boolean; onNavigate?: () => void; foot?: boolean }) {
   const status = useAppStatus();
-  // "Finish setup" stays in the menu until the wizard is finished or skipped, or everything it checks is ready.
-  const progress = status && !status.setup.done ? setupProgress(status.setup) : null;
-  const setup = progress && progress.done < progress.total ? progress : null;
   // A band that only makes videos has no Posts, Calendar or Dashboard.
   const nav = navFor(status?.setup.posting ?? true);
-  const items: (NavItem & { extra?: string })[] = setup
-    ? [{ href: "/setup", label: "Finish setup", Icon: Rocket, extra: `${setup.done}/${setup.total}` }, ...nav]
-    : nav;
+  const link = (item: NavItem & { extra?: string }) => <NavLink key={item.href} item={item} pathname={pathname} foldable={foldable} onNavigate={onNavigate} status={status} />;
+  if (foot) return <ul className="flex flex-col gap-0.5">{nav.filter((n) => !n.group).map(link)}</ul>;
+  // "Finish setup" stays at the top of the menu until the wizard is finished or skipped, or everything it checks is ready.
+  const progress = status && !status.setup.done ? setupProgress(status.setup) : null;
+  const setup = progress && progress.done < progress.total ? progress : null;
   return (
     <ul className="flex flex-col gap-0.5">
-      {items.map((item) => {
-        const active = pathname !== null && isActive(item.href, pathname);
-        const badge = badgeFor(item, status);
-        const name = item.extra ? `${item.label} (${item.extra} done)` : badge ? `${item.label}, ${badge.label}` : item.label;
+      {setup && link({ href: "/setup", label: "Finish setup", Icon: Rocket, extra: `${setup.done}/${setup.total}` })}
+      {NAV_GROUPS.map((group) => {
+        const items = nav.filter((n) => n.group === group);
+        if (!items.length) return null;
         return (
-          <li key={item.href}>
-            <Link
-              href={item.href}
-              onClick={onNavigate}
-              aria-label={name}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "group relative flex h-10 items-center gap-3 rounded-md px-3 text-sm",
-                foldable && "justify-center px-0 sidebar-open:justify-start sidebar-open:px-3",
-                active ? "bg-secondary font-semibold text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
-              )}
-            >
-              <item.Icon className={cn("size-[18px] shrink-0", active && "text-foreground")} aria-hidden />
-              <span className={cn("truncate", foldable && "hidden sidebar-open:inline")}>{item.label}</span>
-              {item.extra && (
-                <span className={cn("ml-auto text-xs font-normal tabular-nums text-muted-foreground", foldable && "hidden sidebar-open:inline")}>
-                  {item.extra}
-                </span>
-              )}
-              {badge && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
-                    badge.tone === "alert" ? "bg-destructive text-white" : "bg-primary text-primary-foreground",
-                    foldable
-                      ? "absolute -top-0.5 right-0.5 h-4 min-w-4 px-1 text-[10px] sidebar-open:static sidebar-open:ml-auto sidebar-open:h-5 sidebar-open:min-w-5 sidebar-open:px-1.5 sidebar-open:text-[11px]"
-                      : "ml-auto",
-                    badge.tone === "busy" && "animate-pulse",
-                  )}
-                >
-                  {badge.n}
-                </span>
-              )}
-              {foldable && <Tip>{item.label}</Tip>}
-            </Link>
+          <li key={group} className="flex flex-col gap-0.5 [&+&]:mt-3">
+            {/* Folded to icons, a line stands in for the group's name. */}
+            <span className={cn("px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground", foldable && "hidden sidebar-open:block")}>{group}</span>
+            {foldable && <span aria-hidden className="mx-2 mb-1 border-t sidebar-open:hidden" />}
+            <ul aria-label={group} className="flex flex-col gap-0.5">
+              {items.map(link)}
+            </ul>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function NavLink({
+  item,
+  pathname,
+  foldable,
+  onNavigate,
+  status,
+}: {
+  item: NavItem & { extra?: string };
+  pathname: string | null;
+  foldable: boolean;
+  onNavigate?: () => void;
+  status: AppStatus | null;
+}) {
+  const active = pathname !== null && isActive(item.href, pathname);
+  const badge = badgeFor(item, status);
+  const name = item.extra ? `${item.label} (${item.extra} done)` : badge ? `${item.label}, ${badge.label}` : item.label;
+  return (
+    <li>
+      <Link
+        href={item.href}
+        onClick={onNavigate}
+        aria-label={name}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "group relative flex h-10 items-center gap-3 rounded-md px-3 text-sm",
+          foldable && "justify-center px-0 sidebar-open:justify-start sidebar-open:px-3",
+          active ? "bg-secondary font-semibold text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
+        )}
+      >
+        <item.Icon className={cn("size-[18px] shrink-0", active && "text-foreground")} aria-hidden />
+        <span className={cn("truncate", foldable && "hidden sidebar-open:inline")}>{item.label}</span>
+        {item.extra && (
+          <span className={cn("ml-auto text-xs font-normal tabular-nums text-muted-foreground", foldable && "hidden sidebar-open:inline")}>{item.extra}</span>
+        )}
+        {badge && (
+          <span
+            aria-hidden
+            className={cn(
+              "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+              badge.tone === "alert" ? "bg-destructive text-white" : "bg-primary text-primary-foreground",
+              foldable
+                ? "absolute -top-0.5 right-0.5 h-4 min-w-4 px-1 text-[10px] sidebar-open:static sidebar-open:ml-auto sidebar-open:h-5 sidebar-open:min-w-5 sidebar-open:px-1.5 sidebar-open:text-[11px]"
+                : "ml-auto",
+              badge.tone === "busy" && "animate-pulse",
+            )}
+          >
+            {badge.n}
+          </span>
+        )}
+        {foldable && <Tip>{item.label}</Tip>}
+      </Link>
+    </li>
   );
 }
 
@@ -138,11 +170,11 @@ function Tip({ children }: { children: React.ReactNode }) {
   );
 }
 
-function NavLinks(props: { foldable: boolean; onNavigate?: () => void }) {
+function NavLinks(props: { foldable: boolean; onNavigate?: () => void; foot?: boolean }) {
   return <NavList pathname={usePathname()} {...props} />;
 }
 
-function Nav(props: { foldable: boolean; onNavigate?: () => void }) {
+function Nav(props: { foldable: boolean; onNavigate?: () => void; foot?: boolean }) {
   return (
     <Suspense fallback={<NavList pathname={null} {...props} />}>
       <NavLinks {...props} />
@@ -176,7 +208,7 @@ function Sidebar() {
     <aside
       aria-label="Main"
       style={{ viewTransitionName: "app-sidebar" }}
-      className="sticky top-0 z-30 hidden h-screen w-[4.25rem] shrink-0 flex-col gap-4 border-r bg-card px-2.5 py-5 transition-[width] duration-200 sidebar-open:w-60 sidebar-open:px-4 md:flex"
+      className="sticky top-0 z-30 hidden h-screen w-[4.25rem] shrink-0 flex-col gap-4 border-r bg-card px-2.5 py-5 transition-[width] duration-200 sidebar-open:w-64 sidebar-open:px-4 md:flex"
     >
       <Link href="/" aria-label="VIDEO GENERATOR 3000, Songs" className="px-1 sidebar-open:px-3">
         <span className="hidden text-[15px] font-extrabold leading-tight tracking-wide sidebar-open:block">VIDEO GENERATOR 3000</span>
@@ -190,6 +222,7 @@ function Sidebar() {
         <Nav foldable />
       </nav>
       <div className="flex flex-col gap-2">
+        <Nav foldable foot />
         {/* Hidden when the menu is folded to icons: there's no room for the lines (the version's dot still shows). */}
         <UpdateNotice className="hidden sidebar-open:flex" />
         <ActivityTrace className="-mx-2 hidden border-t pt-3 sidebar-open:flex" />
@@ -276,6 +309,7 @@ function MobileBar() {
           <nav aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto">
             <Nav foldable={false} onNavigate={hide} />
           </nav>
+          <Nav foldable={false} onNavigate={hide} foot />
           <UpdateNotice />
           <div onClick={hide}>
             <ActivityTrace className="-mx-2 border-t pt-3" />

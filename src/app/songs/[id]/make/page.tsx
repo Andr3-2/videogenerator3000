@@ -1,19 +1,17 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { MakeVideo } from "@/components/make/make-video";
-import { Page } from "@/components/shell/page";
-import { PageSkeleton } from "@/components/ui/skeleton";
 
-async function Make({ params }: { params: Promise<{ id: string }> }) {
+async function Redirect({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <MakeVideo songId={id} />;
+  redirect(`/make?song=${id}`);
+  return null;
 }
 
+// The old address of Make a video: it's Generate clips now.
 export default function MakeVideoPage({ params }: PageProps<"/songs/[id]/make">) {
   return (
-    <Page>
-      <Suspense fallback={<PageSkeleton />}>
-        <Make params={params} />
-      </Suspense>
-    </Page>
+    <Suspense>
+      <Redirect params={params} />
+    </Suspense>
   );
 }

@@ -2,6 +2,12 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 9 Dec 2026 (v0.7.0): redesign phase 1: menu by purpose, Videos page, Generate clips, error dialog
+
+- **Redesign** (assets → content → share; decided with the user): sidebar groups in `nav.ts` (`nav.test.ts` covers the items and which page lights up which item), Videos page on `GET /api/videos` with `groupVideos`/`filterVideos`/`songsIn` (`video-groups.test.ts`; the query is shared with the song's list in `video-rows.ts`), `/make` with a song step (`SongPicker`, `StepPill`), `/songs/[id]/make` redirecting (inside Suspense: `cacheComponents` refused a bare redirect at build).
+- **Error dialog**: a `fetch` wrapper reports `/api/` calls with no answer or a 5xx without a JSON `{ error }`; uncaught errors, unhandled rejections and `app/error.tsx` report too (`app-errors.test.ts`). Checked in Edge with a routed 500, an aborted request, a thrown error, and a 507 with a message (no dialog).
+- **Controls height**: Button sizes and Input to h-9. Prettier isn't configured in the repo: running it reformatted whole files, so it was undone.
+
 ## 9 Dec 2026 (v0.6.2): GPU encoding, one player bar, clips with sound
 
 - **GPU encoding** of the final render (NVENC through Remotion's `hardwareAcceleration` and an `ffmpegOverride` with constant-quality options; `video-encoder.test.ts`), with a CPU retry and `VIDEO_ENCODER`. Measured on the RTX 3060, 27 s video: 59–61 s instead of 65–72 s. Clip conversions and backgrounds tried on NVENC too: no faster, ~50% bigger files, so left on the CPU.

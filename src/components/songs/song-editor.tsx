@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, Clapperboard, FileUp, ListChecks, Pencil, Wand2 } from "lucide-react";
+import { ArrowLeft, AudioLines, FileUp, ListChecks, Pencil, Wand2 } from "lucide-react";
 import { EditableTitle } from "@/components/editable-title";
 import { Segmented } from "@/components/captions/controls";
 import { LyricsCheck } from "@/components/songs/lyrics-check";
@@ -10,7 +10,7 @@ import { LyricsExport } from "@/components/songs/lyrics-export";
 import { TimingEditor } from "@/components/songs/timing-editor";
 import { SongActions } from "@/components/songs/song-actions";
 import { SongVideos } from "@/components/songs/song-videos";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -235,18 +235,9 @@ export function SongEditor({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <LyricsExport song={song} />
           {song.analysisStatus === "ready" && (
-            <Button variant="outline" onClick={() => (editing && dirty ? setLeaving(true) : setEditing(!editing))}>
+            <Button variant={editing ? "outline" : "default"} onClick={() => (editing && dirty ? setLeaving(true) : setEditing(!editing))}>
               {editing ? <ListChecks aria-hidden /> : <Pencil aria-hidden />}
               {editing ? "Back to timing check" : "Edit lyrics or re-analyse"}
-            </Button>
-          )}
-          {song.analysisStatus === "ready" && !song.archivedAt ? (
-            <Link href={`/songs/${id}/make`} className={buttonVariants()}>
-              <Clapperboard aria-hidden /> Make a video
-            </Link>
-          ) : (
-            <Button disabled title={song.archivedAt ? "Restore the song first" : "Analyse the song first"}>
-              <Clapperboard aria-hidden /> Make a video
             </Button>
           )}
           <SongActions songId={id} title={song.title} archived={Boolean(song.archivedAt)} onChanged={load} />

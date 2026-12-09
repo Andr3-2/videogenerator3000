@@ -4,6 +4,8 @@ import { ArrowLeft, Scissors } from "lucide-react";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { useRef, useState } from "react";
 import { Segmented } from "@/components/captions/controls";
+import { MediaControls } from "@/components/media-controls";
+import { PlayerSurface } from "@/components/player-surface";
 import { TimeInput } from "@/components/time-input";
 import { Button } from "@/components/ui/button";
 import { pieces } from "@/lib/cut-pieces";
@@ -106,11 +108,11 @@ export function CutClip({ clip, onBack, onDone }: { clip: Clip; onBack: () => vo
     <div className="flex flex-col gap-4">
       <MakeSwitch value={make} onChange={setMake} />
       {playable ? (
+        <>
+        <PlayerSurface target={video} className="cursor-pointer overflow-hidden rounded-lg border bg-black">
         <video
           ref={video}
           src={`/api/clips/${clip.id}/original`}
-          controls
-          muted
           playsInline
           preload="metadata"
           onLoadedMetadata={(e) => {
@@ -122,9 +124,12 @@ export function CutClip({ clip, onBack, onDone }: { clip: Clip; onBack: () => vo
           }}
           onTimeUpdate={(e) => setPlayhead(e.currentTarget.currentTime * 1000)}
           onError={() => setPlayable(false)}
-          className="max-h-[22rem] w-full rounded-lg border bg-black object-contain"
+          className="block max-h-[22rem] w-full object-contain"
           style={clip.originalWidth && clip.originalHeight ? { aspectRatio: `${clip.originalWidth} / ${clip.originalHeight}` } : undefined}
         />
+        </PlayerSurface>
+        <MediaControls target={video} />
+        </>
       ) : (
         <p className="rounded-md bg-secondary px-3 py-2 text-sm">
           This browser can&apos;t play the original&apos;s format, so type the times instead.

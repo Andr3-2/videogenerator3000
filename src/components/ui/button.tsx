@@ -14,11 +14,13 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         destructive: "bg-destructive text-white hover:bg-destructive/90",
       },
+      // One height for every button (and the inputs and selects beside them), so rows of controls line up. "sm" is
+      // only narrower; icon buttons are square.
       size: {
-        default: "h-10 px-4",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-11 px-6",
-        icon: "h-10 w-10",
+        default: "h-9 px-4",
+        sm: "h-9 px-3",
+        lg: "h-9 px-6",
+        icon: "size-9",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

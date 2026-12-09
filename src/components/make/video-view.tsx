@@ -214,7 +214,7 @@ export function VideoView({ id }: { id: string }) {
               </Button>
             )}
             {video.song && (
-              <Link href={video.mode === "lyric" ? "/lyric-video" : `/songs/${video.song.id}/make`} className={buttonVariants({ variant: "outline" })}>
+              <Link href={video.mode === "lyric" ? "/lyric-video" : `/make?song=${video.song.id}`} className={buttonVariants({ variant: "outline" })}>
                 <Plus aria-hidden /> Make another
               </Link>
             )}

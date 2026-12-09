@@ -19,6 +19,7 @@ import { sampleWords } from "@/remotion/timeline";
 import type { ClipCut, Pacing } from "@/lib/cut-plan";
 import { BATCH_SIZES, type BatchSize } from "@/lib/batch";
 import { WaveformCutter, type LineMark, type Range } from "./waveform-cutter";
+import { StepPill } from "./step-pill";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 import { StyleThumbnail } from "@/components/captions/style-thumbnail";
@@ -60,6 +61,7 @@ async function loadFont(font: { family: string; url: string | null }) {
   }
 }
 type Step = "cut" | "look" | "preview";
+export const MAKE_STEP_LABELS: Record<Step, string> = { cut: "Cut the part", look: "Mode and look", preview: "Preview" };
 
 const MIN_MS = 3_000;
 const MAX_MS = 180_000;
@@ -215,7 +217,7 @@ export function MakeVideo({ songId }: { songId: string }) {
         ? "Keep the part under 3 minutes."
         : null;
   const steps: Step[] = effectiveMode === "single" && singleMode === "step" ? ["cut", "look", "preview"] : ["cut", "look"];
-  const labels: Record<Step, string> = { cut: "Cut the part", look: "Mode and look", preview: "Preview" };
+  const labels = MAKE_STEP_LABELS;
 
   async function savePart() {
     if (!range || !partName.trim()) return;
@@ -362,23 +364,16 @@ export function MakeVideo({ songId }: { songId: string }) {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <Link href={`/songs/${song.id}`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> {song.title}
+      <Link href="/videos" className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden /> Videos
       </Link>
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Make a video</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Generate clips</h1>
         <ol className="mt-3 flex flex-wrap gap-2 text-sm" aria-label="Steps">
+          {/* Step 1, the song, was picked on /make: its pill goes back there to pick another. */}
+          <StepPill n={1} label={song.title} state="done" href="/make" />
           {steps.map((s, i) => (
-            <li
-              key={s}
-              aria-current={s === step ? "step" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-full border px-3 py-1",
-                s === step ? "border-primary bg-primary text-primary-foreground" : i < index ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              <span className="tabular-nums">{i < index ? <Check className="size-3.5" aria-label="done" /> : i + 1}</span> {labels[s]}
-            </li>
+            <StepPill key={s} n={i + 2} label={labels[s]} state={s === step ? "current" : i < index ? "done" : "later"} />
           ))}
         </ol>
       </div>
@@ -772,8 +767,8 @@ export function MakeVideo({ songId }: { songId: string }) {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-        <Button variant="outline" onClick={() => (index > 0 ? setStep(steps[index - 1]) : router.push(`/songs/${song.id}`))}>
-          <ArrowLeft aria-hidden /> {index > 0 ? "Back" : "Cancel"}
+        <Button variant="outline" onClick={() => (index > 0 ? setStep(steps[index - 1]) : router.push("/make"))}>
+          <ArrowLeft aria-hidden /> Back
         </Button>
         {blocker && step !== "cut" && !lengthError && <span className="ml-auto text-sm text-muted-foreground">{blocker}</span>}
         {isLast && step !== "cut" ? (

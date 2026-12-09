@@ -1,6 +1,8 @@
 "use client";
 
 import { Check, ExternalLink, KeyRound, Link2, Search, TriangleAlert } from "lucide-react";
+import { MediaControls } from "@/components/media-controls";
+import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -360,6 +362,22 @@ function StockDialog({
     return () => a.removeEventListener("timeupdate", loop);
   }, [part]);
 
+  // The song plays and pauses with the clip (the stock previews have no sound of their own).
+  useEffect(() => {
+    const v = clipVideo.current;
+    if (!v) return;
+    const play = () => {
+      if (part) audio.current?.play().catch(() => undefined);
+    };
+    const pause = () => audio.current?.pause();
+    v.addEventListener("play", play);
+    v.addEventListener("pause", pause);
+    return () => {
+      v.removeEventListener("play", play);
+      v.removeEventListener("pause", pause);
+    };
+  }, [part]);
+
   async function keep() {
     setSaving(true);
     setError(null);
@@ -410,16 +428,21 @@ function StockDialog({
           {youtube ? (
             <YouTubePreview id={video.id} startS={from} endS={Math.max(to, from + 1)} width={video.width} height={video.height} />
           ) : (
-            <video
-              ref={clipVideo}
-              src={video.previewUrl}
-              autoPlay
-              muted
-              loop
-              playsInline
-              className="w-full rounded-lg border bg-black"
-              style={{ aspectRatio: `${video.width} / ${video.height}` }}
-            />
+            <>
+              <PlayerSurface target={clipVideo} className="cursor-pointer overflow-hidden rounded-lg border bg-black">
+                <video
+                  ref={clipVideo}
+                  src={video.previewUrl}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  className="block w-full"
+                  style={{ aspectRatio: `${video.width} / ${video.height}` }}
+                />
+              </PlayerSurface>
+              <MediaControls target={clipVideo} />
+            </>
           )}
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">Play over a song</span>

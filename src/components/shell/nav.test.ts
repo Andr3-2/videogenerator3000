@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFocusPage, navFor } from "@/components/shell/nav";
+import { isActive, isFocusPage, navFor } from "@/components/shell/nav";
 import { setupProgress } from "@/components/shell/status";
 import { postingOn } from "@/lib/posting-mode";
 
@@ -9,11 +9,11 @@ const setup = { done: false, songs: 1, styles: 1, clips: 0, stock: false, buffer
 test("a band that only makes videos has no Posts, Calendar or Dashboard", () => {
   assert.deepEqual(
     navFor(true).map((n) => n.label),
-    ["Songs", "Library", "Caption styles", "Posts", "Calendar", "Dashboard", "Settings"],
+    ["Generate clips", "Generate video", "Library", "Captions", "Songs", "Videos", "Posts", "Calendar", "Dashboard", "Settings"],
   );
   assert.deepEqual(
     navFor(false).map((n) => n.label),
-    ["Songs", "Library", "Caption styles", "Settings"],
+    ["Generate clips", "Generate video", "Library", "Captions", "Songs", "Videos", "Settings"],
   );
 });
 
@@ -34,4 +34,14 @@ test("only the setup guide hides the menu", () => {
   assert.equal(isFocusPage("/settings"), false);
   assert.equal(isFocusPage("/setup-something"), false);
   assert.equal(isFocusPage("/"), false);
+});
+
+test("each page lights up its menu item", () => {
+  assert.equal(isActive("/", "/songs/abc"), true);
+  assert.equal(isActive("/", "/videos"), false);
+  assert.equal(isActive("/videos", "/batches/abc"), true);
+  assert.equal(isActive("/videos", "/videos/abc"), true);
+  assert.equal(isActive("/make", "/make"), true);
+  assert.equal(isActive("/make", "/maker"), false);
+  assert.equal(isActive("/lyric-video", "/lyric-video"), true);
 });

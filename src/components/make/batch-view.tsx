@@ -210,7 +210,7 @@ export function BatchView({ id }: { id: string }) {
             onDeleteAll={() => setConfirm("all")}
           />
           {batch.song && (
-            <Link href={`/songs/${batch.song.id}/make`} className={buttonVariants({ variant: "outline" })}>
+            <Link href={`/make?song=${batch.song.id}`} className={buttonVariants({ variant: "outline" })}>
               <Plus aria-hidden /> Make another
             </Link>
           )}

@@ -18,6 +18,7 @@ import { checkPieces, defaultPieces, footageSpan, lyricRange, piecesForVideo } f
 import { cn, formatMs } from "@/lib/utils";
 import { sampleWords } from "@/remotion/timeline";
 import { LyricTimeline, type LyricDraft } from "./lyric-timeline";
+import { SongPicker, type PickableSong } from "./song-picker";
 
 // Make a lyric video (src/lib/lyric-video.ts), one step at a time: 1. a video from the library (pieces cut from a
 // source aren't listed: their source is, with their tags), found by name or tag, 2. a song, 3. a caption style,
@@ -25,7 +26,6 @@ import { LyricTimeline, type LyricDraft } from "./lyric-timeline";
 // the last (footageSpan); the rest of the song is left out. The timeline is kept in this browser per video and song,
 // so leaving the page doesn't lose it.
 
-type Song = { id: string; title: string; durationMs: number | null; analysisStatus: string };
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
 type StepId = "video" | "song" | "style" | "timeline";
 const STEPS: { id: StepId; title: string; Icon: typeof Film }[] = [
@@ -56,7 +56,7 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
   const router = useRouter();
   const [clips, setClips] = useState<Clip[] | null>(null);
   const [moods, setMoods] = useState<Mood[]>([]);
-  const [songs, setSongs] = useState<Song[] | null>(null);
+  const [songs, setSongs] = useState<PickableSong[] | null>(null);
   const [styles, setStyles] = useState<Style[] | null>(null);
   const [fonts, setFonts] = useState<FontInfo[]>([]);
   const [sourceId, setSourceId] = useState<string | null>(initialSource);
@@ -147,12 +147,12 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <Link href="/" className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> Songs
+      <Link href="/videos" className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden /> Videos
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold tracking-tight">Lyric video</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Generate video</h1>
           <p className="text-sm text-muted-foreground">
             {range?.ok && step === "timeline"
               ? `${mmss(range.durationMs)} long (${mmss(span!.startMs)}–${mmss(span!.endMs)} of the song), ${inVideo.length} piece${inVideo.length === 1 ? "" : "s"} of footage.`
@@ -220,37 +220,15 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
           <Section Icon={Music} title="Pick a song">
             {songs === null ? (
               <Loading />
-            ) : songs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No songs yet: upload one under Songs.</p>
             ) : (
-              <ul className="flex flex-col divide-y rounded-xl border bg-card">
-                {songs.map((s) => {
-                  const analysed = s.analysisStatus === "ready";
-                  return (
-                    <li key={s.id}>
-                      <button
-                        type="button"
-                        aria-pressed={s.id === songId}
-                        disabled={!analysed}
-                        onClick={() => {
-                          setSongId(s.id);
-                          setStep("style");
-                        }}
-                        className={cn(
-                          "flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm disabled:opacity-50",
-                          s.id === songId ? "bg-secondary font-semibold" : "hover:bg-secondary/60",
-                        )}
-                      >
-                        <span className={cn("grid size-5 place-items-center rounded-full border", s.id === songId && "border-transparent bg-foreground text-background")}>
-                          {s.id === songId && <Check className="size-3.5" aria-hidden />}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                        <span className="text-xs tabular-nums text-muted-foreground">{analysed ? mmss(s.durationMs ?? 0) : "Not analysed yet"}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <SongPicker
+                songs={songs}
+                value={songId}
+                onChange={(id) => {
+                  setSongId(id);
+                  setStep("style");
+                }}
+              />
             )}
           </Section>
         )}

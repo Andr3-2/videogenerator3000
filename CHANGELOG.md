@@ -4,6 +4,19 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.7.0 — 2026-12-09
+
+### New
+- The menu is organised by what you're doing: Generate (Generate clips, Generate video), Assets (Library, Captions, Songs) and Share (Videos, Posts, Calendar, Dashboard), with Settings at the bottom.
+- A Videos page lists everything you've made, batches and lyric videos, filtered by song and kind.
+- Generate clips starts by picking the song, then the part, then the mode and look.
+- When something unexpected goes wrong (a server error, the app not answering, a bug in a page), a window says what happened, with Copy details to send along.
+
+### Changed
+- Making a video starts under Generate: the song pages no longer have Make a video or Lyric video buttons. "Make another" on a video or batch opens the matching Generate page.
+- All buttons, text boxes and dropdowns are the same height, and the menu is a little wider.
+- The stock video preview and the cut editor use the same player as everywhere else; the song you play over a stock video starts and stops with it.
+
 ## 0.6.2 — 2026-12-09
 
 ### New
