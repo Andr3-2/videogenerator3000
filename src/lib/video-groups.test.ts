@@ -49,6 +49,18 @@ describe("video lists", () => {
     assert.equal(filterVideos(items, { songId: "s2", kind: "clips" }).length, 0);
   });
 
+  test("search finds the song, the part or the caption style, any case", () => {
+    const items = groupVideos([
+      row({ buildId: "a", mode: "batch", songTitle: "Not Home", partName: "Chorus 1", styleName: "Plain" }),
+      row({ buildId: "a", mode: "batch", songTitle: "Not Home", styleName: "Bold Pop" }),
+      row({ buildId: "b", mode: "lyric", songTitle: "I Know", styleName: "Plain" }),
+    ]);
+    assert.equal(filterVideos(items, { query: "not home" }).length, 1);
+    assert.equal(filterVideos(items, { query: "bold" }).length, 1, "a batch matches by any of its videos");
+    assert.equal(filterVideos(items, { query: "chorus", kind: "lyric" }).length, 0);
+    assert.equal(filterVideos(items, { query: "  " }).length, 2);
+  });
+
   test("the songs to filter by: each once, by title, without deleted songs", () => {
     const songs = songsIn([
       row({ songId: "s2", songTitle: "Zebra" }),

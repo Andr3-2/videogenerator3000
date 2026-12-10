@@ -10,7 +10,10 @@ import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
-import { cn, formatMs } from "@/lib/utils";
+import { formatMs } from "@/lib/utils";
+import { FilterBar, FilterChip, FilterGroup, NoMatches } from "@/components/ui/filters";
+import { SearchField } from "@/components/ui/search-field";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import { MediaControls } from "@/components/media-controls";
 import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
@@ -68,7 +71,12 @@ export const busy = (c: Clip) => c.status === "queued" || c.status === "running"
 export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods: () => void }) {
   const router = useRouter();
   const [clips, setClips] = useState<Clip[] | null>(null);
-  const [filter, setFilter] = useState<string>("all"); // "all" | "untagged" | mood id
+  // ?search=…&mood=<id>|untagged: the filters stay in the address (?q= is the stock search's).
+  const [filters, setFilters] = useUrlFilters(["search", "mood"] as const);
+  const filter = filters.mood ?? "all"; // "all" | "untagged" | mood id
+  const setFilter = (f: string) => setFilters({ mood: f === "all" ? null : f });
+  const search = (filters.search ?? "").trim().toLowerCase();
+  const clear = () => setFilters({ search: null, mood: null });
   const [open, setOpen] = useState<Clip | null>(null);
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -97,20 +105,29 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
 
   const moodName = (id: string) => moods.find((m) => m.id === id)?.name ?? "";
   const untaggedCount = clips?.filter((c) => !c.moodIds.length).length ?? 0;
-  const shown = (clips ?? []).filter((c) => (filter === "all" ? true : filter === "untagged" ? !c.moodIds.length : c.moodIds.includes(filter)));
+  const named = (clips ?? []).filter((c) => !search || (c.name ?? "untitled").toLowerCase().includes(search));
+  const shown = named.filter((c) => (filter === "all" ? true : filter === "untagged" ? !c.moodIds.length : c.moodIds.includes(filter)));
+  // Each chip counts what it would show with the search on.
+  const countFor = (f: string) => named.filter((c) => (f === "all" ? true : f === "untagged" ? !c.moodIds.length : c.moodIds.includes(f))).length;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Show clips" className="flex flex-wrap gap-1.5">
-          <FilterChip active={filter === "all"} onClick={() => setFilter("all")} label="All" count={clips?.length} />
-          {moods.map((m) => (
-            <FilterChip key={m.id} active={filter === m.id} onClick={() => setFilter(m.id)} label={m.name} count={m.clips} />
-          ))}
-          {untaggedCount > 0 && (
-            <FilterChip active={filter === "untagged"} onClick={() => setFilter("untagged")} label="No mood yet" count={untaggedCount} warn />
-          )}
-        </div>
+        <FilterBar active={!!search || filter !== "all"} onClear={clear} className="flex-1">
+          <SearchField value={filters.search ?? ""} onChange={(v) => setFilters({ search: v || null })} label="Search clips" placeholder="Search by name" />
+          <FilterGroup label="Mood">
+            <FilterChip active={filter === "all"} onClick={() => setFilter("all")} label="All" count={clips ? countFor("all") : undefined} />
+            {/* Moods with nothing to show are left out (unless picked). */}
+            {moods
+              .filter((m) => !clips || filter === m.id || countFor(m.id) > 0)
+              .map((m) => (
+                <FilterChip key={m.id} active={filter === m.id} onClick={() => setFilter(m.id)} label={m.name} count={clips ? countFor(m.id) : m.clips} />
+              ))}
+            {untaggedCount > 0 && (
+              <FilterChip active={filter === "untagged"} onClick={() => setFilter("untagged")} label="No mood yet" count={countFor("untagged")} warn />
+            )}
+          </FilterGroup>
+        </FilterBar>
         <Button onClick={() => fileRef.current?.click()}>
           <Upload aria-hidden /> Upload videos
         </Button>
@@ -146,6 +163,8 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
         <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           No clips yet. Upload your own, or find some in <span className="font-medium text-foreground">Find stock footage</span>.
         </div>
+      ) : shown.length === 0 ? (
+        <NoMatches what="clips" onClear={clear} />
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
           {shown.map((c) => (
@@ -192,23 +211,6 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
         />
       )}
     </div>
-  );
-}
-
-function FilterChip({ active, onClick, label, count, warn }: { active: boolean; onClick: () => void; label: string; count?: number; warn?: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-sm",
-        active ? "border-primary bg-primary text-primary-foreground" : warn ? "border-amber-300 bg-amber-50 text-amber-900" : "hover:bg-secondary",
-      )}
-    >
-      {label}
-      {typeof count === "number" && <span className={cn("text-xs", active ? "opacity-70" : "text-muted-foreground")}>{count}</span>}
-    </button>
   );
 }
 

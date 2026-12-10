@@ -2,10 +2,12 @@
 
 import { Captions, Scissors } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { FilterBar, FilterChip, FilterGroup, NoMatches } from "@/components/ui/filters";
+import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { anyFilter } from "@/lib/url-filters";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import { filterVideos, groupVideos, songsIn, type VideoKind } from "@/lib/video-groups";
 import { VideoList, useVideoRows } from "./video-list";
 
@@ -15,25 +17,20 @@ const KINDS: { value: VideoKind | null; label: string }[] = [
   { value: "lyric", label: "Lyric videos" },
 ];
 
-/** The Videos page: every batch and lyric video the band has made, filtered by song and kind. */
-export function VideosView({ initialSong, initialKind }: { initialSong: string | null; initialKind: string | null }) {
+/** The Videos page: every batch and lyric video the band has made, found by search, song and kind. */
+export function VideosView() {
   const rows = useVideoRows("/api/videos");
-  const [songId, setSongId] = useState<string | null>(initialSong);
-  const [kind, setKind] = useState<VideoKind | null>(initialKind === "clips" || initialKind === "lyric" ? initialKind : null);
-
-  // Keep the filters in the address, so Back and a shared link come back to the same list.
-  const update = (song: string | null, k: VideoKind | null) => {
-    setSongId(song);
-    setKind(k);
-    const params = new URLSearchParams();
-    if (song) params.set("song", song);
-    if (k) params.set("kind", k);
-    const q = params.toString();
-    window.history.replaceState(null, "", q ? `/videos?${q}` : "/videos");
-  };
+  // ?q=…&song=…&kind=clips|lyric: the filters stay in the address, so Back and a shared link come back to the same list.
+  const [filters, setFilters] = useUrlFilters(["q", "song", "kind"] as const);
+  const songId = filters.song;
+  const kind: VideoKind | null = filters.kind === "clips" || filters.kind === "lyric" ? filters.kind : null;
+  const clear = () => setFilters({ q: null, song: null, kind: null });
 
   const songs = rows ? songsIn(rows) : [];
-  const items = rows ? filterVideos(groupVideos(rows), { songId, kind }) : null;
+  const all = rows ? groupVideos(rows) : null;
+  // Each kind's count with the other filters on.
+  const countOf = (k: VideoKind | null) => (all ? filterVideos(all, { songId, kind: k, query: filters.q }).length : undefined);
+  const items = all ? filterVideos(all, { songId, kind, query: filters.q }) : null;
 
   return (
     <section className="flex flex-col gap-5">
@@ -52,55 +49,45 @@ export function VideosView({ initialSong, initialKind }: { initialSong: string |
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Kind" className="inline-flex rounded-md border bg-card p-0.5">
+      <FilterBar active={anyFilter(filters)} onClear={clear}>
+        <SearchField value={filters.q ?? ""} onChange={(v) => setFilters({ q: v || null })} label="Search videos" placeholder="Search song, part or style" />
+        <FilterGroup label="Kind">
           {KINDS.map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              aria-pressed={kind === o.value}
-              onClick={() => update(songId, o.value)}
-              className={cn(
-                "min-h-8 rounded px-3 text-sm",
-                kind === o.value ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-              )}
-            >
-              {o.label}
-            </button>
+            <FilterChip key={o.label} active={kind === o.value} onClick={() => setFilters({ kind: o.value })} label={o.label} count={countOf(o.value)} />
+          ))}
+        </FilterGroup>
+        <select
+          aria-label="Song"
+          value={songId ?? ""}
+          onChange={(e) => setFilters({ song: e.target.value || null })}
+          className="h-9 rounded-md border bg-background px-2 text-sm"
+        >
+          <option value="">All songs</option>
+          {songs.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.title}
+            </option>
+          ))}
+        </select>
+      </FilterBar>
+
+      {items === null ? (
+        <div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-9 w-full" />
           ))}
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Song</span>
-          <select
-            value={songId ?? ""}
-            onChange={(e) => update(e.target.value || null, kind)}
-            className="h-9 rounded-md border bg-card px-2"
-          >
-            <option value="">All songs</option>
-            {songs.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <div className="rounded-xl border bg-card p-2">
-        {items === null ? (
-          <div className="flex flex-col gap-2 p-2">
-            {Array.from({ length: 6 }, (_, i) => (
-              <Skeleton key={i} className="h-9 w-full" />
-            ))}
-          </div>
-        ) : items.length ? (
+      ) : items.length ? (
+        <div className="rounded-xl border bg-card p-2">
           <VideoList items={items} showSong />
-        ) : (
-          <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-            {rows?.length ? "No videos match these filters." : "Nothing made yet. Generate clips from a song, or a lyric video from a video in the Library."}
-          </p>
-        )}
-      </div>
+        </div>
+      ) : rows?.length ? (
+        <NoMatches what="videos" onClear={clear} />
+      ) : (
+        <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+          Nothing made yet. Generate clips from a song, or a lyric video from a video in the Library.
+        </p>
+      )}
     </section>
   );
 }

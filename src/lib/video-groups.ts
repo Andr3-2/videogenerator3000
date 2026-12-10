@@ -45,11 +45,17 @@ export function groupVideos(rows: VideoRow[]): VideoItem[] {
   return items;
 }
 
-/** The entries for one song and/or one kind (null: any). */
-export function filterVideos(items: VideoItem[], { songId = null, kind = null }: { songId?: string | null; kind?: VideoKind | null }) {
+/** The entries for one song, one kind and/or a search (song, part or caption style; null: any). */
+export function filterVideos(
+  items: VideoItem[],
+  { songId = null, kind = null, query = null }: { songId?: string | null; kind?: VideoKind | null; query?: string | null },
+) {
+  const q = query?.trim().toLowerCase() ?? "";
   return items.filter((item) => {
-    const row = item.kind === "batch" ? item.rows[0] : item.row;
-    return (songId === null || row.songId === songId) && (kind === null || kindOf(item) === kind);
+    const rows = item.kind === "batch" ? item.rows : [item.row];
+    const row = rows[0];
+    const text = rows.flatMap((r) => [r.songTitle, r.partName, r.styleName]).filter(Boolean).join(" ").toLowerCase();
+    return (songId === null || row.songId === songId) && (kind === null || kindOf(item) === kind) && (!q || text.includes(q));
   });
 }
 

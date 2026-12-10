@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ExternalLink, KeyRound, Link2, Search, TriangleAlert } from "lucide-react";
+import { Check, ExternalLink, KeyRound, Link2, TriangleAlert } from "lucide-react";
 import { MediaControls } from "@/components/media-controls";
 import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { CLIP_MAX_MS, DEFAULT_FRAMING } from "@/lib/clip-framing";
 import { MAX_SOURCE_MS, pieces } from "@/lib/cut-pieces";
 import { formatMs } from "@/lib/utils";
+import { SearchField } from "@/components/ui/search-field";
 import { useHover } from "@/lib/use-hover";
 import { FramingEditor, type Framing } from "./framing-editor";
 import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
@@ -167,17 +168,7 @@ export function StockBrowser({ moods, initialQuery, onKept, inSetup = false }: {
           setTerm(q.trim());
         }}
       >
-        <label className="flex h-10 min-w-64 flex-1 items-center gap-2 rounded-md border bg-card px-3">
-          <Search className="size-4 text-muted-foreground" aria-hidden />
-          <input
-            type="search"
-            aria-label="Search stock footage"
-            placeholder="Search stock footage, e.g. city night rain"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-          />
-        </label>
+        <SearchField value={q} onChange={setQ} label="Search stock footage" placeholder="Search stock footage, e.g. city night rain" className="min-w-64 flex-1 sm:w-auto" />
         <Button type="submit">Search</Button>
         <div className="w-full sm:w-auto">
           <Segmented

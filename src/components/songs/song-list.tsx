@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, Search, Upload } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
+import { FilterBar, FilterChip, FilterGroup, NoMatches } from "@/components/ui/filters";
+import { SearchField } from "@/components/ui/search-field";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import { AnalysisProgress, StatusBadge, isBusy, type AnalysisStatus } from "./status-badge";
-import { cn, formatMs } from "@/lib/utils";
+import { formatMs } from "@/lib/utils";
 
 type SongRow = {
   id: string;
@@ -22,8 +25,11 @@ type SongRow = {
 
 export function SongList() {
   const [songs, setSongs] = useState<SongRow[] | null>(null);
-  const [q, setQ] = useState("");
-  const [archived, setArchived] = useState(false);
+  // ?q=…&archived=1: the filters stay in the address.
+  const [filters, setFilters] = useUrlFilters(["q", "archived"] as const);
+  const q = filters.q ?? "";
+  const archived = filters.archived === "1";
+  const clear = () => setFilters({ q: null, archived: null });
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -78,40 +84,13 @@ export function SongList() {
           </Button>
         </div>
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <div className="flex w-full max-w-[32rem] flex-wrap items-center justify-end gap-2">
-          <div role="group" aria-label="Which songs" className="inline-flex rounded-md border bg-card p-0.5">
-            {[
-              { value: false, label: "Active" },
-              { value: true, label: "Archived" },
-            ].map((o) => (
-              <button
-                key={o.label}
-                type="button"
-                aria-pressed={archived === o.value}
-                onClick={() => setArchived(o.value)}
-                className={cn(
-                  "min-h-8 rounded px-3 text-sm",
-                  archived === o.value ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-                )}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md border bg-card px-3">
-            <Search className="size-4 text-muted-foreground" aria-hidden />
-            <input
-              type="search"
-              aria-label="Search songs"
-              placeholder="Search songs"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-        </div>
-      </div>
+      <FilterBar active={!!q || archived} onClear={clear}>
+        <SearchField value={q} onChange={(v) => setFilters({ q: v || null })} label="Search songs" />
+        <FilterGroup label="Which songs">
+          <FilterChip active={!archived} onClick={() => setFilters({ archived: null })} label="Active" />
+          <FilterChip active={archived} onClick={() => setFilters({ archived: "1" })} label="Archived" />
+        </FilterGroup>
+      </FilterBar>
       <Input
         ref={fileRef}
         id="song-file"
@@ -158,7 +137,7 @@ export function SongList() {
           </label>
         )}
       </div>
-      {songs && songs.length === 0 && q && <p className="text-sm text-muted-foreground">No songs match “{q}”.</p>}
+      {songs && songs.length === 0 && q && <NoMatches what="songs" onClear={clear} />}
       {songs && songs.length === 0 && !q && archived && (
         <p className="text-sm text-muted-foreground">No archived songs. Archive a song from its page (⋯ menu) to hide it here.</p>
       )}

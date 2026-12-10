@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.2): one search and filter bar on every list
+
+- `SearchField`, `FilterBar`/`FilterGroup`/`FilterChip`/`NoMatches`, `useUrlFilters` (pure parts in `url-filters.ts`, tested; a page follows the address only on its own path, since Next keeps left pages mounted: checked in Edge, a Posts search didn't reach Songs). Videos lost its server-read search params. `filterVideos` takes a `query` (tested; the first version of the test failed because the test rows all had the style "Bold").
+- Checked in Edge with writes blocked: / focuses, ?q= written and kept on reload, Esc clears, chip counts with the other filters on, Clear filters, Posts tab and platform in the address.
+
 ## 10 Dec 2026 (v0.8.1): one zoom on every timeline, drag the playhead, volume remembered
 
 - **Shared timeline view** (`timeline-view.ts`, tested; `timeline-zoom.tsx`: `useWheelZoom`, `ZoomBar`, `TimelineOverview`, `useScrub`) used by the trim editor, timing editor, lyric timeline (now one translated layer showing the view; the waveform canvas draws only the view) and the waveform cutter (WaveSurfer zoom + `setScrollTime` driven by the view, its scrollbar hidden). Bug found in Edge: the wheel listener was added while the lyric timeline still showed its skeleton, so Ctrl + wheel did nothing; `useWheelZoom` takes `ready`.

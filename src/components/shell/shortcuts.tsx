@@ -14,6 +14,7 @@ const SECTIONS: { title: string; rows: [string[], string][] }[] = [
     rows: [
       [["MOD", "K"], "Search and jump to a song, batch, style or page"],
       [["?"], "Show this list"],
+      [["/"], "Jump into the page's search box (Esc clears it)"],
       [["Esc"], "Close a dialog, menu or the search"],
     ],
   },

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, Clapperboard, Film, Music, Search, SlidersHorizontal, Type } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clapperboard, Film, Music, SlidersHorizontal, Type } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -9,13 +9,14 @@ import type { Clip } from "@/components/library/clip-library";
 import type { Mood } from "@/components/library/mood-picker";
 import { refreshStatus } from "@/components/shell/status";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import type { CaptionSettings } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { checkPieces, defaultPieces, footageSpan, lyricRange, piecesForVideo } from "@/lib/lyric-video";
 import { cn, formatMs } from "@/lib/utils";
+import { FilterBar, FilterChip, FilterGroup, NoMatches } from "@/components/ui/filters";
+import { SearchField } from "@/components/ui/search-field";
 import { sampleWords } from "@/remotion/timeline";
 import { LyricTimeline, type LyricDraft } from "./lyric-timeline";
 import { SongPicker, type PickableSong } from "./song-picker";
@@ -318,45 +319,30 @@ function VideoPicker({ videos, moods, value, onChange }: { videos: Clip[]; moods
   const moodName = new Map(moods.map((m) => [m.id, m.name]));
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name" aria-label="Search videos by name" className="w-56 pl-8" />
-        </span>
+      <FilterBar
+        active={tags.length > 0 || !!q}
+        onClear={() => {
+          setTags([]);
+          setQuery("");
+        }}
+      >
+        <SearchField value={query} onChange={setQuery} label="Search videos by name" placeholder="Search by name" />
         {used.length > 0 && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by tag">
+          <FilterGroup label="Tags (pick several)">
             {used.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-pressed={tags.includes(m.id)}
-                onClick={() => toggle(m.id)}
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs",
-                  tags.includes(m.id) ? "border-transparent bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                )}
-              >
-                {m.name} <span className="tabular-nums opacity-70">{m.count}</span>
-              </button>
+              <FilterChip key={m.id} active={tags.includes(m.id)} onClick={() => toggle(m.id)} label={m.name} count={m.count} />
             ))}
-            {(tags.length > 0 || q) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7"
-                onClick={() => {
-                  setTags([]);
-                  setQuery("");
-                }}
-              >
-                Clear
-              </Button>
-            )}
-          </div>
+          </FilterGroup>
         )}
-      </div>
+      </FilterBar>
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No video matches. Try fewer tags or another name.</p>
+        <NoMatches
+          what="videos"
+          onClear={() => {
+            setTags([]);
+            setQuery("");
+          }}
+        />
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-3">
           {shown.map((v) => (

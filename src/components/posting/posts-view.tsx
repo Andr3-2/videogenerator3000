@@ -10,6 +10,9 @@ import { BulkCaptionDialog } from "./bulk-caption";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FilterBar, FilterChip, FilterGroup, NoMatches } from "@/components/ui/filters";
+import { SearchField } from "@/components/ui/search-field";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import { toast } from "@/components/ui/toast";
 import { refreshStatus } from "@/components/shell/status";
 import type { PlatformId } from "@/lib/platforms";
@@ -22,6 +25,8 @@ const TABS: { value: Tab; label: string; query: string }[] = [
   { value: "failed", label: "Failed", query: "status=failed" },
   { value: "sent", label: "Posted", query: "status=sent" },
 ];
+/** A post the search finds: its song, caption or title. */
+const matches = (p: PostRow, q: string) => !q || [p.songTitle, p.text, p.title].some((t) => t?.toLowerCase().includes(q));
 const isEditable = (p: PostRow) => p.status === "scheduled" || p.status === "failed";
 const groupLabel = (g: PostGroup<PostRow>) =>
   g.key === "none" ? "Deleted videos" : `${g.songTitle ?? "Untitled song"} · ${g.mode === "batch" ? "batch" : "single video"}`;
@@ -31,8 +36,11 @@ const groupLabel = (g: PostGroup<PostRow>) =>
  * Grouped by batch, then by platform, so one batch's captions on a platform can be changed together.
  */
 export function PostsView() {
-  const [tab, setTab] = useState<Tab>("upcoming");
-  const [only, setOnly] = useState<PlatformId | null>(null);
+  // ?tab=failed&platform=tiktok&q=…: the tab and filters stay in the address.
+  const [filters, setFilters] = useUrlFilters(["tab", "platform", "q"] as const);
+  const tab: Tab = TABS.some((t) => t.value === filters.tab) ? (filters.tab as Tab) : "upcoming";
+  const only = POST_PLATFORMS.find((p) => p === filters.platform) ?? null;
+  const q = (filters.q ?? "").trim().toLowerCase();
   const [lists, setLists] = useState<Record<Tab, PostRow[]> | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -55,7 +63,9 @@ export function PostsView() {
     return () => clearInterval(t);
   }, [moving, load]);
 
-  const filtered = useMemo(() => (lists?.[tab] ?? []).filter((p) => !only || p.platform === only), [lists, tab, only]);
+  const filtered = useMemo(() => (lists?.[tab] ?? []).filter((p) => (!only || p.platform === only) && matches(p, q)), [lists, tab, only, q]);
+  /** How many a tab or platform would show with the other filters on. */
+  const countIn = (t: Tab, platform: PlatformId | null) => lists?.[t].filter((p) => (!platform || p.platform === platform) && matches(p, q)).length;
   const groups = useMemo(() => groupPosts(filtered), [filtered]);
   // The order on screen, for Shift-click ranges.
   const list = useMemo(() => groups.flatMap((g) => g.platforms.flatMap((pg) => pg.posts)), [groups]);
@@ -70,11 +80,15 @@ export function PostsView() {
     setAnchor(null);
   }
   function switchTab(t: Tab) {
-    setTab(t);
+    setFilters({ tab: t === "upcoming" ? null : t });
     clearSelection();
   }
   function filterPlatform(p: PlatformId | null) {
-    setOnly(p);
+    setFilters({ platform: p });
+    clearSelection();
+  }
+  function clearFilters() {
+    setFilters({ platform: null, q: null });
     clearSelection();
   }
   function pick(index: number, on: boolean, shift: boolean) {
@@ -171,39 +185,37 @@ export function PostsView() {
               )}
             >
               {t.label}
-              {lists ? ` (${lists[t.value].filter((p) => !only || p.platform === only).length})` : ""}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 pb-1.5 text-sm" role="group" aria-label="Show platform">
-          {[null, ...POST_PLATFORMS].map((p) => (
-            <button
-              key={p ?? "all"}
-              type="button"
-              aria-pressed={only === p}
-              onClick={() => filterPlatform(p)}
-              className={cn(
-                "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3",
-                only === p ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary",
-              )}
-            >
-              {p && <span className="size-2.5 rounded-full" style={{ background: PLATFORM_COLOR[p] }} aria-hidden />}
-              {p ? PLATFORM_NAME[p] : "All"}
+              {lists ? ` (${countIn(t.value, only)})` : ""}
             </button>
           ))}
         </div>
       </div>
+      <FilterBar active={!!only || !!q} onClear={clearFilters}>
+        <SearchField value={filters.q ?? ""} onChange={(v) => (setFilters({ q: v || null }), clearSelection())} label="Search posts" placeholder="Search song or caption" />
+        <FilterGroup label="Platform">
+          {[null, ...POST_PLATFORMS].map((p) => (
+            <FilterChip
+              key={p ?? "all"}
+              active={only === p}
+              onClick={() => filterPlatform(p)}
+              label={p ? PLATFORM_NAME[p] : "All"}
+              dot={p ? PLATFORM_COLOR[p] : undefined}
+              count={countIn(tab, p)}
+            />
+          ))}
+        </FilterGroup>
+      </FilterBar>
       {lists === null ? (
         <div className="flex flex-col gap-2" role="status" aria-label="Loading">
           <Skeleton className="h-16" />
           <Skeleton className="h-16" />
           <Skeleton className="h-16" />
         </div>
+      ) : list.length === 0 && (only || q) && lists[tab].length > 0 ? (
+        <NoMatches what="posts" onClear={clearFilters} />
       ) : list.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {only && (lists[tab].length ?? 0) > 0
-            ? `Nothing on ${PLATFORM_NAME[only]} here.`
-            : tab === "upcoming"
+          {tab === "upcoming"
               ? "Nothing scheduled. Post videos from a batch's results wall or a video's page."
               : tab === "failed"
                 ? "Nothing failed."

@@ -4,6 +4,17 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.2 — 2026-12-10
+
+### New
+- Search on the Videos page (song, part or caption style), in the Library (clip name) and on Posts (song or caption).
+- Press / anywhere to jump into the page's search box; Esc or × clears it.
+- Filters stay in the address: a reload, Back or a shared link shows the same filtered list.
+
+### Changed
+- Every list has the same search box and filter chips, each chip showing how many it would show, with "Clear filters" when one is on and the same message when nothing matches.
+- The Library's mood chips count the cards you see (they used to count every clip cut from a video), and moods with nothing in them are hidden.
+
 ## 0.8.1 — 2026-12-10
 
 ### New
