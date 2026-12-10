@@ -9,7 +9,6 @@ import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Select } from "@/components/ui/select";
-import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { AssetCard, CARD_GRID } from "@/components/ui/asset-card";
 import { DataTable, ViewSwitch, useListView, useSortedRows, type Column } from "@/components/ui/data-table";
@@ -24,6 +23,7 @@ import { useUrlFilters } from "@/lib/use-url-filters";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { filterVideos, groupVideos, songsIn, summarize, type VideoKind, type VideoSummary } from "@/lib/video-groups";
 import { useVideoRows } from "./video-list";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 const KINDS: { value: VideoKind | null; label: string }[] = [
   { value: null, label: "All" },
@@ -350,21 +350,19 @@ function DeleteVideosDialog({ items, onClose, onDone }: { items: VideoSummary[];
     onDone();
   }
   return (
-    <Dialog open onClose={onClose} title={one ? `Delete this ${items[0].kindLabel.toLowerCase()}?` : `Delete ${items.length} items?`}>
-      <ul className="list-disc pl-5 text-sm text-muted-foreground">
-        <li>Posts not sent yet are cancelled with their videos; what&apos;s already posted stays on the platforms.</li>
-        {starred > 0 && !starredToo && <li>Starred videos in {batches.length === 1 ? "the batch" : "batches"} are kept.</li>}
-        {rendering > 0 && <li>A video that is rendering right now is kept: cancel the batch first, or delete it when it&apos;s done.</li>}
-      </ul>
+    <ConfirmDialog
+      title={one ? `Delete this ${items[0].kindLabel.toLowerCase()}?` : `Delete ${items.length} items?`}
+      onClose={onClose}
+      facts={[
+        "Posts not sent yet are cancelled with their videos; what's already posted stays on the platforms.",
+        starred > 0 && !starredToo && `Starred videos in ${batches.length === 1 ? "the batch" : "batches"} are kept.`,
+        rendering > 0 && "A video that is rendering right now is kept: cancel the batch first, or delete it when it's done.",
+      ]}
+      keepLabel={`Keep ${one ? "it" : "them"}`}
+      action={{ label: `Delete${one ? "" : ` ${items.length}`}`, icon: Trash2, onClick: remove }}
+      busy={busy}
+    >
       {starred > 0 && <CheckField label={`Delete the ${starred} starred video${starred === 1 ? "" : "s"} too`} checked={starredToo} onChange={setStarredToo} />}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
-          Keep {one ? "it" : "them"}
-        </Button>
-        <Button variant="destructive" disabled={busy} onClick={remove}>
-          Delete{one ? "" : ` ${items.length}`}
-        </Button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   );
 }

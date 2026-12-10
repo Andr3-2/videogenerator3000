@@ -4,6 +4,14 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.7 — 2026-12-10
+
+### Changed
+- Every "Delete…", "Stop…" or "Archive…" asks the same way: what depends on it, any choice about it, then Keep, the safer option (Archive, Pause, Move, Rename or Duplicate instead) and the red button. Keep has the focus, so Enter never deletes anything.
+- Deleting a video from its page uses the app's dialog instead of the browser's, and says whether its posts not sent yet are cancelled.
+- Removing a post, a mood or a recipe asks in the same dialog; a post offers "Move instead", a mood "Rename instead" (renaming it to another mood's name merges them).
+- Export lyrics uses the same menu as the ⋯ buttons; greyed-out formats say why when you hover them.
+
 ## 0.8.6 — 2026-12-10
 
 ### New

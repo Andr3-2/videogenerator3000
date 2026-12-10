@@ -30,6 +30,7 @@ import type { MenuItem } from "@/components/ui/menu";
 import { SelectionBar, useSelection } from "@/components/ui/selection";
 import { uploadProblem } from "@/lib/video-upload";
 import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export type Clip = {
   id: string;
@@ -665,48 +666,41 @@ function ClipDialog({
         </div>
       </div>
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
-      {confirmDelete ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-950">
-          <p>
-            Delete this clip and its files? Videos already made keep it (it&apos;s part of their MP4), but it won&apos;t be used again. This can&apos;t be
-            undone.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={remove}>
-              <Trash2 aria-hidden /> Delete clip
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => setConfirmDelete(true)} disabled={clip.status === "running"}>
-              <Trash2 aria-hidden /> Delete
-            </Button>
-            {clip.status === "done" && !!(clip.parentId || clip.originalDurationMs || clip.durationMs) && (
-              <Button variant="outline" onClick={makeLyricVideo} disabled={saving} title={clip.parentId ? "Uses the video this clip was cut from" : undefined}>
-                <Clapperboard aria-hidden /> Make a lyric video
-              </Button>
-            )}
-            {clip.status === "done" && !clip.parentId && (
-              <Button variant="outline" onClick={() => setCutting(true)}>
-                <Scissors aria-hidden /> Cut into clips…
-              </Button>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button onClick={save} disabled={saving}>
-              {saving ? "Saving…" : reconvert ? "Save and update the clip" : "Save"}
-            </Button>
-          </div>
-        </div>
+      {confirmDelete && (
+        <ConfirmDialog
+          title={`Delete “${clip.name ?? "clip"}”?`}
+          onClose={() => setConfirmDelete(false)}
+          facts={["The clip and its files are deleted. This can't be undone.", "Videos already made keep it (it's part of their MP4), but new videos can't use it."]}
+          keepLabel="Keep it"
+          action={{ label: "Delete clip", icon: Trash2, onClick: remove }}
+          error={error}
+        />
       )}
+      <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={() => setConfirmDelete(true)} disabled={clip.status === "running"}>
+            <Trash2 aria-hidden /> Delete
+          </Button>
+          {clip.status === "done" && !!(clip.parentId || clip.originalDurationMs || clip.durationMs) && (
+            <Button variant="outline" onClick={makeLyricVideo} disabled={saving} title={clip.parentId ? "Uses the video this clip was cut from" : undefined}>
+              <Clapperboard aria-hidden /> Make a lyric video
+            </Button>
+          )}
+          {clip.status === "done" && !clip.parentId && (
+            <Button variant="outline" onClick={() => setCutting(true)}>
+              <Scissors aria-hidden /> Cut into clips…
+            </Button>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={saving}>
+            {saving ? "Saving…" : reconvert ? "Save and update the clip" : "Save"}
+          </Button>
+        </div>
+      </div>
     </Dialog>
   );
 }
@@ -891,25 +885,18 @@ function BulkDeleteDialog({ clips, onClose, onDone }: { clips: Clip[]; onClose: 
     onDone();
   }
   return (
-    <Dialog open onClose={onClose} title={one ? `Delete “${clips[0].name ?? "clip"}”?` : `Delete ${clips.length} items?`}>
-      <ul className="list-disc pl-5 text-sm text-muted-foreground">
-        {sources.length > 0 && (
-          <li>
-            {sources.length === 1 && one ? "This source's" : `The ${sources.length} source${sources.length === 1 ? "'s" : "s'"}`} {clipsWord(inside)} go with{" "}
-            {sources.length === 1 ? "it" : "them"}. To keep the clips, delete the source from its own page instead.
-          </li>
-        )}
-        <li>Videos already made keep their footage; new videos can&apos;t use {one ? "it" : "these"} any more.</li>
-        {working > 0 && <li>{clipsWord(working)} still processing can&apos;t be deleted yet and will be kept.</li>}
-      </ul>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
-          Keep {one ? "it" : "them"}
-        </Button>
-        <Button variant="destructive" disabled={busyNow} onClick={remove}>
-          Delete{one ? "" : ` ${clips.length}`}
-        </Button>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      title={one ? `Delete “${clips[0].name ?? "clip"}”?` : `Delete ${clips.length} items?`}
+      onClose={onClose}
+      facts={[
+        sources.length > 0 &&
+          `${sources.length === 1 && one ? "This source's" : `The ${sources.length} source${sources.length === 1 ? "'s" : "s'"}`} ${clipsWord(inside)} go with ${sources.length === 1 ? "it" : "them"}. To keep the clips, delete the source from its own page instead.`,
+        `Videos already made keep their footage; new videos can't use ${one ? "it" : "these"} any more.`,
+        working > 0 && `${clipsWord(working)} still processing can't be deleted yet and will be kept.`,
+      ]}
+      keepLabel={`Keep ${one ? "it" : "them"}`}
+      action={{ label: `Delete${one ? "" : ` ${clips.length}`}`, icon: Trash2, onClick: remove }}
+      busy={busyNow}
+    />
   );
 }

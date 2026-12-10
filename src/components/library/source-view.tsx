@@ -22,6 +22,7 @@ import { ActionMenu } from "@/components/ui/menu";
 import { CutClip } from "./cut-clip";
 import { MoodPicker, type Mood } from "./mood-picker";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { ConfirmChoice, ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Source = Clip & { clips: Clip[] };
 const SITE: Record<Clip["source"], string> = { upload: "Uploaded", watched: "Watched folder", pexels: "Pexels", pixabay: "Pixabay", youtube: "YouTube" };
@@ -326,26 +327,18 @@ function CuttingProgress({ source, onChange }: { source: Source; onChange: () =>
         </div>
       </div>
       {confirmStop && (
-        <Dialog open onClose={() => setConfirmStop(false)} title="Stop cutting?">
-          <p className="text-sm">
-            The <strong>{left}</strong> clip{left === 1 ? "" : "s"} not made yet {left === 1 ? "is" : "are"} removed. The {made} already made stay, and Cut
-            more clips can make the rest later.
-          </p>
-          {!paused && <p className="text-sm text-muted-foreground">Pause instead keeps them waiting, so you can carry on later.</p>}
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <Button variant="outline" onClick={() => setConfirmStop(false)}>
-              Cancel
-            </Button>
-            {!paused && (
-              <Button variant="outline" disabled={sending} onClick={() => act("pause")}>
-                <Pause aria-hidden /> Pause instead
-              </Button>
-            )}
-            <Button variant="destructive" disabled={sending} onClick={() => act("stop")}>
-              <Square aria-hidden /> Stop cutting
-            </Button>
-          </div>
-        </Dialog>
+        <ConfirmDialog
+          title="Stop cutting?"
+          onClose={() => setConfirmStop(false)}
+          facts={[
+            `The ${left} clip${left === 1 ? "" : "s"} not made yet ${left === 1 ? "is" : "are"} removed.`,
+            `The ${made} already made stay, and Cut more clips can make the rest later.`,
+            !paused && "Pause instead keeps them waiting, so you can carry on later.",
+          ]}
+          safer={paused ? undefined : { label: "Pause instead", icon: Pause, onClick: () => act("pause") }}
+          action={{ label: "Stop cutting", icon: Square, onClick: () => act("stop") }}
+          busy={sending}
+        />
       )}
     </div>
   );
@@ -451,38 +444,30 @@ function SourceMenu({ source, onDeleted }: { source: Source; onDeleted: () => vo
         ]}
       />
       {confirm && (
-        <Dialog open onClose={() => setConfirm(false)} title="Delete this source?">
-          <p className="text-sm">
-            It holds <strong>{n}</strong> clip{n === 1 ? "" : "s"}. Videos already made keep their footage either way.
-          </p>
+        <ConfirmDialog
+          title="Delete this source?"
+          onClose={() => setConfirm(false)}
+          facts={[`It holds ${n} clip${n === 1 ? "" : "s"}.`, "Videos already made keep their footage either way."]}
+          action={{
+            label: keep && n > 0 ? "Delete source, keep clips" : n > 0 ? `Delete source and ${n} clips` : "Delete source",
+            icon: Trash2,
+            onClick: remove,
+          }}
+          busy={busyDelete}
+          error={error}
+        >
           {n > 0 && (
-            <div className="flex flex-col gap-2 text-sm" role="radiogroup">
-              <label className="flex items-start gap-2 rounded-md border p-3">
-                <input type="radio" name="keep" checked={keep} onChange={() => setKeep(true)} className="mt-0.5 accent-primary" />
-                <span>
-                  <span className="font-medium">Keep the clips</span> (recommended): they stay in the Library on their own, and the original video stays while
-                  they use it.
-                </span>
-              </label>
-              <label className="flex items-start gap-2 rounded-md border p-3">
-                <input type="radio" name="keep" checked={!keep} onChange={() => setKeep(false)} className="mt-0.5 accent-primary" />
-                <span>
-                  <span className="font-medium">Delete the clips too</span>: the source, all {n} clips and the original video are removed. This can&apos;t be
-                  undone.
-                </span>
-              </label>
-            </div>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-medium">What should happen to its clips?</legend>
+              <ConfirmChoice name="source-clips" checked={keep} onSelect={() => setKeep(true)} title="Keep the clips (recommended)">
+                They stay in the Library on their own, and the original video stays while they use it.
+              </ConfirmChoice>
+              <ConfirmChoice name="source-clips" checked={!keep} onSelect={() => setKeep(false)} title="Delete the clips too">
+                The source, all {n} clips and the original video are removed. This can&apos;t be undone.
+              </ConfirmChoice>
+            </fieldset>
           )}
-          {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <Button variant="outline" onClick={() => setConfirm(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={remove} disabled={busyDelete}>
-              <Trash2 aria-hidden /> {keep && n > 0 ? "Delete source, keep clips" : n > 0 ? `Delete source and ${n} clips` : "Delete source"}
-            </Button>
-          </div>
-        </Dialog>
+        </ConfirmDialog>
       )}
     </>
   );

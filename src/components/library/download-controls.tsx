@@ -3,8 +3,8 @@
 import { Pause, Play, Square } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Target = { id: string; status: string; hasOriginal: boolean };
 
@@ -52,36 +52,22 @@ export function DownloadControls({ clip, percent, onChange, size = "sm" }: { cli
         )}
       </div>
       {confirmStop && (
-        <Dialog open onClose={() => setConfirmStop(false)} title={`Stop this ${what}?`}>
-          <p className="text-sm">
-            {downloading && percent >= 1 ? (
-              <>The {Math.floor(percent)}% downloaded so far is deleted.</>
-            ) : downloading ? (
-              <>The download is cancelled.</>
-            ) : (
-              <>The conversion is cancelled; the original video is kept.</>
-            )}{" "}
-            It stays in the Library, so you can start it again later with Try again.
-          </p>
-          {!paused && (
-            <p className="text-sm text-muted-foreground">
-              {downloading ? "Pause instead keeps what's downloaded, so you can carry on later." : "Pause instead lets you carry on later."}
-            </p>
-          )}
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <Button variant="outline" onClick={() => setConfirmStop(false)}>
-              Cancel
-            </Button>
-            {!paused && (
-              <Button variant="outline" disabled={sending} onClick={() => act("pause", downloading ? "Download paused" : "Conversion paused")}>
-                <Pause aria-hidden /> Pause instead
-              </Button>
-            )}
-            <Button variant="destructive" disabled={sending} onClick={() => act("stop", downloading ? "Download stopped" : "Conversion stopped")}>
-              <Square aria-hidden /> Stop {what}
-            </Button>
-          </div>
-        </Dialog>
+        <ConfirmDialog
+          title={`Stop this ${what}?`}
+          onClose={() => setConfirmStop(false)}
+          facts={[
+            downloading && percent >= 1
+              ? `The ${Math.floor(percent)}% downloaded so far is deleted.`
+              : downloading
+                ? "The download is cancelled."
+                : "The conversion is cancelled; the original video is kept.",
+            "It stays in the Library, so you can start it again later with Try again.",
+            !paused && (downloading ? "Pause instead keeps what's downloaded, so you can carry on later." : "Pause instead lets you carry on later."),
+          ]}
+          safer={paused ? undefined : { label: "Pause instead", icon: Pause, onClick: () => act("pause", downloading ? "Download paused" : "Conversion paused") }}
+          action={{ label: `Stop ${what}`, icon: Square, onClick: () => act("stop", downloading ? "Download stopped" : "Conversion stopped") }}
+          busy={sending}
+        />
       )}
     </>
   );

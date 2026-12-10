@@ -10,6 +10,7 @@ import { PLATFORM_COLOR, PLATFORM_NAME } from "@/lib/posting";
 import { cn } from "@/lib/utils";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export type PostRow = {
   id: string;
@@ -115,6 +116,7 @@ export function PostItem({
     const res = await fetch(`/api/posts/${post.id}`, { method: "DELETE" });
     setBusy(false);
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Couldn't remove the post.");
+    setConfirm(false);
     toast({ title: "Post removed", variant: "info" });
     refreshStatus();
     onChanged();
@@ -190,16 +192,7 @@ export function PostItem({
             </Button>
           )}
           {editable &&
-            (confirm ? (
-              <>
-                <Button size="sm" variant="destructive" disabled={busy} onClick={remove}>
-                  Remove
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>
-                  Keep
-                </Button>
-              </>
-            ) : (
+            (confirm ? null : (
               <Button size="icon" variant="ghost" className="size-8" aria-label="Remove post" title="Remove post" onClick={() => setConfirm(true)}>
                 <Trash2 aria-hidden />
               </Button>
@@ -242,7 +235,24 @@ export function PostItem({
           {post.status === "scheduled" && post.retryAfter && ` Next try ${nextTryText(post.retryAfter)}.`}
         </p>
       )}
-      {confirm && <p className="text-xs text-muted-foreground">Remove this post? The video stays; it just won&apos;t be posted here.</p>}
+      {confirm && (
+        <ConfirmDialog
+          title={`Remove this ${PLATFORM_NAME[post.platform]} post?`}
+          onClose={() => setConfirm(false)}
+          facts={["The video stays; it just won't be posted here.", "If only the time is wrong, move it instead."]}
+          keepLabel="Keep it"
+          safer={{
+            label: "Move instead",
+            onClick: () => {
+              setConfirm(false);
+              setMoving(toLocalInput(post.scheduledAt));
+            },
+          }}
+          action={{ label: "Remove post", icon: Trash2, onClick: remove }}
+          busy={busy}
+          error={error}
+        />
+      )}
       {error && <p className="text-xs text-red-800">{error}</p>}
     </div>
   );

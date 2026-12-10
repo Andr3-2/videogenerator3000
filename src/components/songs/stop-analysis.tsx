@@ -4,8 +4,8 @@ import { Square } from "lucide-react";
 import { useState } from "react";
 import { refreshStatus } from "@/components/shell/status";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 /**
  * Stop transcribing or analysing a song (POST /api/songs/[id]/stop). There's no pause: the models can't carry on
@@ -33,24 +33,21 @@ export function StopAnalysis({ songId, status, hasWords, onStopped }: { songId: 
         <Square aria-hidden /> Stop
       </Button>
       {confirm && (
-        <Dialog open onClose={() => setConfirm(false)} title={`Stop ${what}?`}>
-          <p className="text-sm">
-            What it has done so far is thrown away, and it starts from the beginning next time.{" "}
-            {status === "analysing" && hasWords
+        <ConfirmDialog
+          title={`Stop ${what}?`}
+          onClose={() => setConfirm(false)}
+          facts={[
+            "What it has done so far is thrown away, and it starts from the beginning next time.",
+            status === "analysing" && hasWords
               ? "The song keeps the word timings it had before."
               : status === "analysing"
                 ? "The song goes back to waiting for its analysis."
-                : "The song keeps the lyrics it had, if any."}
-          </p>
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <Button variant="outline" onClick={() => setConfirm(false)}>
-              Keep going
-            </Button>
-            <Button variant="destructive" disabled={sending} onClick={stop}>
-              <Square aria-hidden /> Stop {what}
-            </Button>
-          </div>
-        </Dialog>
+                : "The song keeps the lyrics it had, if any.",
+          ]}
+          keepLabel="Keep going"
+          action={{ label: `Stop ${what}`, icon: Square, onClick: stop }}
+          busy={sending}
+        />
       )}
     </>
   );

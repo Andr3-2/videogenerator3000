@@ -5,10 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { refreshStatus } from "@/components/shell/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Shown = { endpoint: string; bucket: string; region: string; accessKeyId: string | null; publicUrl: string };
 type Status = { hosting: Shown | null; source: "app" | "env" | null; envMissing: string[] };
@@ -222,22 +222,20 @@ export function HostingSettings() {
         </a>
       </div>
 
-      <Dialog open={removing} onClose={() => setRemoving(false)} title="Remove video hosting?">
-        <div className="flex flex-col gap-4 text-sm">
-          <p>
-            Every band&apos;s posts depend on it: until it&apos;s set up again, scheduled posts wait and are marked missed after 12 hours. If <code>.env</code>{" "}
-            has MEDIA_S3_ settings, those are used instead. Files already in the bucket stay there.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setRemoving(false)} autoFocus>
-              Keep it
-            </Button>
-            <Button variant="destructive" onClick={remove}>
-              <Trash2 aria-hidden /> Remove
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      <ConfirmDialog
+        open={removing}
+        title="Remove video hosting?"
+        onClose={() => setRemoving(false)}
+        facts={[
+          "Every band's posts depend on it: until it's set up again, scheduled posts wait and are marked missed after 12 hours.",
+          <>
+            If <code>.env</code> has MEDIA_S3_ settings, those are used instead.
+          </>,
+          "Files already in the bucket stay there.",
+        ]}
+        keepLabel="Keep it"
+        action={{ label: "Remove", icon: Trash2, onClick: remove }}
+      />
     </div>
   );
 

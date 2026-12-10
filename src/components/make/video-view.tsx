@@ -15,6 +15,9 @@ import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAppStatus } from "@/components/shell/status";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { refreshStatus } from "@/components/shell/status";
+import { toast } from "@/components/ui/toast";
 
 type Video = {
   id: string;
@@ -51,6 +54,9 @@ export function VideoView({ id }: { id: string }) {
   usePauseWhenHidden(videoRef);
 
   const [posts, setPosts] = useState<PostRow[]>([]);
+  const [deleting, setDeleting] = useState(false);
+  const [deletingNow, setDeletingNow] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   // A band that only makes videos has no Post button; Download MP4 becomes the main action.
   const canPost = useAppStatus()?.setup.posting ?? true;
@@ -90,11 +96,18 @@ export function VideoView({ id }: { id: string }) {
   }
 
   async function remove() {
-    if (!confirm("Delete this video and its MP4?")) return;
+    setDeleteError(null);
+    setDeletingNow(true);
     const res = await fetch(`/api/videos/${id}`, { method: "DELETE" });
-    if (res.ok) router.push(video?.mode === "batch" ? `/batches/${video.buildId}` : video?.song ? `/songs/${video.song.id}` : "/");
-    else alert((await res.json().catch(() => null))?.error ?? "Could not delete the video.");
+    setDeletingNow(false);
+    if (!res.ok) return setDeleteError((await res.json().catch(() => null))?.error ?? "Could not delete the video.");
+    setDeleting(false);
+    toast({ title: "Video deleted" });
+    refreshStatus();
+    router.push(video?.mode === "batch" ? `/batches/${video.buildId}` : "/videos");
   }
+  const unsent = posts.filter((p) => p.status === "scheduled" || p.status === "failed").length;
+  const sent = posts.filter((p) => p.status === "sent").length;
 
   const pct = Math.round(video.progress * 100);
 
@@ -218,7 +231,7 @@ export function VideoView({ id }: { id: string }) {
                 <Plus aria-hidden /> Make another
               </Link>
             )}
-            <Button variant="ghost" onClick={remove} disabled={busy}>
+            <Button variant="ghost" onClick={() => setDeleting(true)} disabled={busy}>
               <Trash2 aria-hidden /> Delete
             </Button>
           </div>
@@ -262,6 +275,22 @@ export function VideoView({ id }: { id: string }) {
           )}
         </div>
       </div>
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this video?"
+          onClose={() => setDeleting(false)}
+          facts={[
+            "The video and its MP4 are deleted. This can't be undone.",
+            unsent > 0 && `Its ${unsent} post${unsent === 1 ? "" : "s"} not sent yet ${unsent === 1 ? "is" : "are"} cancelled.`,
+            sent > 0 && `What's already posted stays on the platforms (${sent}).`,
+            video.isFavourite && "You starred this one.",
+          ]}
+          keepLabel="Keep it"
+          action={{ label: "Delete video", icon: Trash2, onClick: remove }}
+          busy={deletingNow}
+          error={deleteError}
+        />
+      )}
     </div>
   );
 }

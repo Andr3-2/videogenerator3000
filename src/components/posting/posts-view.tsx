@@ -10,7 +10,6 @@ import { SelectBox, SelectionBar, useSelection } from "@/components/ui/selection
 import { BulkDatesDialog } from "./bulk-dates";
 import { BulkCaptionDialog } from "./bulk-caption";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FilterBar, FilterChip, FilterGroup, NoMatches } from "@/components/ui/filters";
 import { SearchField } from "@/components/ui/search-field";
@@ -20,6 +19,7 @@ import { refreshStatus } from "@/components/shell/status";
 import type { PlatformId } from "@/lib/platforms";
 import { groupPosts, type PostGroup } from "@/lib/post-groups";
 import { PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS } from "@/lib/posting";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Tab = "upcoming" | "failed" | "sent";
 const TABS: { value: Tab; label: string; query: string }[] = [
@@ -390,22 +390,15 @@ export function PostsView() {
         />
       )}
       {dialog === "remove" && (
-        <Dialog open onClose={() => setDialog(null)} title={`Remove ${selected.length} post${selected.length === 1 ? "" : "s"}?`}>
-          <p className="text-sm text-muted-foreground">
-            The videos stay; they just won&apos;t be posted at these times. If you only got the dates wrong, change the dates instead.
-          </p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={() => setDialog(null)}>
-              Keep them
-            </Button>
-            <Button variant="outline" onClick={() => setDialog("dates")}>
-              <CalendarClock aria-hidden /> Change dates instead
-            </Button>
-            <Button variant="destructive" disabled={busy} onClick={remove}>
-              Remove {selected.length}
-            </Button>
-          </div>
-        </Dialog>
+        <ConfirmDialog
+          title={`Remove ${selected.length} post${selected.length === 1 ? "" : "s"}?`}
+          onClose={() => setDialog(null)}
+          facts={["The videos stay; they just won't be posted at these times.", "If you only got the dates wrong, change the dates instead."]}
+          keepLabel="Keep them"
+          safer={{ label: "Change dates instead", icon: CalendarClock, onClick: () => setDialog("dates") }}
+          action={{ label: `Remove ${selected.length}`, icon: Trash2, onClick: remove }}
+          busy={busy}
+        />
       )}
     </div>
   );

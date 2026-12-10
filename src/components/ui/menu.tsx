@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { MoreHorizontal } from "lucide-react";
+import { ChevronDown, MoreHorizontal } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { placeMenu } from "@/lib/listbox";
 import { useStable } from "@/lib/use-stable";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,9 @@ export function ActionMenu({
   className,
   size = "md",
   outline = false,
+  children,
+  note,
+  disabled,
 }: {
   items: (MenuItem | false | null | undefined)[];
   label?: string;
@@ -38,6 +42,11 @@ export function ActionMenu({
   size?: "sm" | "md";
   /** A bordered button, like the outline buttons next to it in a page header. */
   outline?: boolean;
+  /** A labelled button (icon and words, with a ▾) in place of ⋯, e.g. "Export lyrics". */
+  children?: React.ReactNode;
+  /** A line of small print under the items. */
+  note?: React.ReactNode;
+  disabled?: boolean;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -108,7 +117,7 @@ export function ActionMenu({
     cn(
       "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent [&_svg]:size-4 [&_svg]:shrink-0",
       i.destructive && "text-red-700",
-      i.disabled && "pointer-events-none opacity-50",
+      i.disabled && "cursor-not-allowed opacity-50 hover:bg-transparent",
     );
 
   return (
@@ -116,23 +125,35 @@ export function ActionMenu({
       <button
         ref={trigger}
         type="button"
-        aria-label={label}
-        title={label}
+        aria-label={children ? undefined : label}
+        title={children ? undefined : label}
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={id}
         popoverTarget={id}
         // Inside a card that opens on click: the menu doesn't open the card.
         onClick={(e) => e.stopPropagation()}
-        className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          size === "sm" ? "size-7" : "size-9",
-          outline && "border border-input bg-background text-foreground",
-          open && "bg-accent text-foreground",
-          className,
-        )}
+        className={
+          children
+            ? cn(buttonVariants({ variant: "outline" }), open && "bg-accent", className)
+            : cn(
+                "inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                size === "sm" ? "size-7" : "size-9",
+                outline && "border border-input bg-background text-foreground",
+                open && "bg-accent text-foreground",
+                className,
+              )
+        }
       >
-        <MoreHorizontal className="size-4" aria-hidden />
+        {children ? (
+          <>
+            {children}
+            <ChevronDown className="opacity-60" aria-hidden />
+          </>
+        ) : (
+          <MoreHorizontal className="size-4" aria-hidden />
+        )}
       </button>
       <div
         ref={list}
@@ -179,6 +200,7 @@ export function ActionMenu({
             </button>
           );
         })}
+        {note && <p className="mt-1 border-t px-2 pb-1 pt-2 text-xs text-muted-foreground">{note}</p>}
       </div>
     </>
   );

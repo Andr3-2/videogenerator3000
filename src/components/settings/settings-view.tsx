@@ -14,6 +14,7 @@ import { PostingSettings } from "./posting-choice";
 import { Preferences } from "./preferences";
 import { useAppStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Keys = { pexels: string | null; pixabay: string | null; youtube: string | null };
 type Mood = { id: string; name: string; isDefault: boolean; clips: number };
@@ -261,23 +262,37 @@ function Moods() {
             <span className="text-sm tabular-nums text-muted-foreground">
               {m.clips} clip{m.clips === 1 ? "" : "s"}
             </span>
-            {confirm === m.id ? (
-              <span className="flex items-center gap-2 text-sm">
-                Delete? Its clips stay, without this tag.
-                <Button size="sm" variant="destructive" onClick={() => remove(m)}>
-                  Delete
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setConfirm(null)}>
-                  Cancel
-                </Button>
-              </span>
-            ) : (
-              <Button size="icon" variant="ghost" aria-label={`Delete ${m.name}`} onClick={() => setConfirm(m.id)}>
-                <Trash2 aria-hidden />
-              </Button>
-            )}
+            <Button size="icon" variant="ghost" aria-label={`Delete ${m.name}`} title={`Delete ${m.name}`} onClick={() => setConfirm(m.id)}>
+              <Trash2 aria-hidden />
+            </Button>
           </div>
         ))}
+        {moods?.map(
+          (m) =>
+            confirm === m.id && (
+              <ConfirmDialog
+                key={m.id}
+                title={`Delete the mood “${m.name}”?`}
+                onClose={() => setConfirm(null)}
+                facts={[
+                  m.clips ? `Its ${m.clips} clip${m.clips === 1 ? "" : "s"} stay in the Library, without this tag.` : "No clips have this tag.",
+                  "Recipes that pick this mood won't any more.",
+                  "To join it with another mood, rename it to that mood's name instead.",
+                ]}
+                keepLabel="Keep it"
+                safer={{
+                  label: "Rename instead",
+                  icon: Pencil,
+                  onClick: () => {
+                    setConfirm(null);
+                    setEditing(m.id);
+                    setDraft(m.name);
+                  },
+                }}
+                action={{ label: "Delete mood", icon: Trash2, onClick: () => remove(m) }}
+              />
+            ),
+        )}
       </CardContent>
     </Card>
   );
@@ -369,23 +384,24 @@ function Recipes() {
               {r.mode === "batch" ? `Batch of ${r.batchSize}` : "Single video"} · {r.captionStyleIds.length} style{r.captionStyleIds.length === 1 ? "" : "s"} ·{" "}
               {r.moodIds.length} mood{r.moodIds.length === 1 ? "" : "s"} · {PACE[r.pacing] ?? r.pacing}
             </span>
-            {confirm === r.id ? (
-              <span className="flex items-center gap-2 text-sm">
-                Delete? Videos made with it aren&apos;t affected.
-                <Button size="sm" variant="destructive" onClick={() => remove(r)}>
-                  Delete
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setConfirm(null)}>
-                  Cancel
-                </Button>
-              </span>
-            ) : (
-              <Button size="icon" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => setConfirm(r.id)}>
-                <Trash2 aria-hidden />
-              </Button>
-            )}
+            <Button size="icon" variant="ghost" aria-label={`Delete ${r.name}`} title={`Delete ${r.name}`} onClick={() => setConfirm(r.id)}>
+              <Trash2 aria-hidden />
+            </Button>
           </div>
         ))}
+        {recipes?.map(
+          (r) =>
+            confirm === r.id && (
+              <ConfirmDialog
+                key={r.id}
+                title={`Delete the recipe “${r.name}”?`}
+                onClose={() => setConfirm(null)}
+                facts={["Videos made with it aren't affected.", "Generate clips won't offer it any more."]}
+                keepLabel="Keep it"
+                action={{ label: "Delete recipe", icon: Trash2, onClick: () => remove(r) }}
+              />
+            ),
+        )}
       </CardContent>
     </Card>
   );

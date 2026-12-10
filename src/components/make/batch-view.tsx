@@ -11,7 +11,6 @@ import { ActionMenu } from "@/components/ui/menu";
 import { PostChips, type PostRow } from "@/components/posting/post-items";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import type { PlatformId } from "@/lib/platforms";
@@ -20,6 +19,7 @@ import { cn, formatMs } from "@/lib/utils";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { refreshStatus, useAppStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Video = {
   id: string;
@@ -323,71 +323,55 @@ export function BatchView({ id }: { id: string }) {
       )}
 
       {cancelling && (
-        <Dialog open onClose={() => setCancelling(false)} title="Cancel this batch?">
-          <p className="text-sm">
-            Stops rendering now. The {total - done - failed} video{total - done - failed === 1 ? "" : "s"} not finished yet{" "}
-            {total - done - failed === 1 ? "is" : "are"} removed
-            {running ? ", including the one rendering" : ""}.{done + failed === 1 && " The one already finished stays on this wall."}
-            {done + failed > 1 && ` The ${done + failed} already finished stay on this wall.`}
-          </p>
+        <ConfirmDialog
+          title="Cancel this batch?"
+          onClose={() => setCancelling(false)}
+          facts={[
+            `Stops rendering now. The ${total - done - failed} video${total - done - failed === 1 ? "" : "s"} not finished yet ${total - done - failed === 1 ? "is" : "are"} removed${running ? ", including the one rendering" : ""}.`,
+            done + failed === 1 && "The one already finished stays on this wall.",
+            done + failed > 1 && `The ${done + failed} already finished stay on this wall.`,
+          ]}
+          keepLabel="Keep rendering"
+          action={{
+            label: deleteFinished || done + failed === 0 ? "Cancel and delete the batch" : "Cancel batch",
+            icon: CircleStop,
+            onClick: cancelBatch,
+          }}
+          busy={stopping}
+          error={error}
+        >
           {done + failed > 0 && (
-            <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
-              <input type="checkbox" checked={deleteFinished} onChange={(e) => setDeleteFinished(e.target.checked)} className="mt-0.5 accent-primary" />
-              <span>
-                Also delete the {done + failed} finished video{done + failed === 1 ? "" : "s"}
-                {starred.length > 0 && ` (${starred.length} starred)`}. This can&apos;t be undone.
-              </span>
-            </label>
+            <CheckField
+              label={`Also delete the ${done + failed} finished video${done + failed === 1 ? "" : "s"}${starred.length > 0 ? ` (${starred.length} starred)` : ""}`}
+              checked={deleteFinished}
+              onChange={setDeleteFinished}
+            />
           )}
-          {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <Button variant="outline" onClick={() => setCancelling(false)}>
-              Keep rendering
-            </Button>
-            <Button variant="destructive" onClick={cancelBatch} disabled={stopping}>
-              <CircleStop aria-hidden /> {stopping ? "Cancelling…" : deleteFinished || done + failed === 0 ? "Cancel and delete the batch" : "Cancel batch"}
-            </Button>
-          </div>
-        </Dialog>
+        </ConfirmDialog>
       )}
 
       {confirm && (
-        <Dialog
-          open
-          onClose={() => setConfirm(null)}
+        <ConfirmDialog
           title={confirm === "rest" ? "Delete the videos you didn't star?" : confirm === "all" ? "Delete this whole batch?" : `Delete video ${confirm.index}?`}
-        >
-          <p className="text-sm">
-            {confirm === "rest"
+          onClose={() => setConfirm(null)}
+          facts={[
+            confirm === "rest"
               ? `Deletes ${total - starred.length} video${total - starred.length === 1 ? "" : "s"} and their MP4s, and keeps the ${starred.length} you starred.`
               : confirm === "all"
                 ? `Deletes all ${total} videos and their MP4s.`
-                : "Deletes this video and its MP4."}{" "}
-            Videos still rendering are skipped. This can&apos;t be undone.
-          </p>
-          {confirm === "all" && starred.length > 0 && (
-            <p className="rounded-md bg-secondary px-3 py-2 text-sm">
-              You starred {starred.length}. To keep them,{" "}
-              <button type="button" className="font-medium underline" onClick={() => setConfirm("rest")}>
-                delete only the rest
-              </button>
-              .
-            </p>
-          )}
-          {typeof confirm !== "string" && confirm.isFavourite && (
-            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">You starred this one.</p>
-          )}
-          {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">{error}</p>}
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <Button variant="outline" onClick={() => setConfirm(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={doDelete}>
-              <Trash2 aria-hidden />{" "}
-              {confirm === "rest" ? `Delete ${total - starred.length} videos` : confirm === "all" ? `Delete all ${total}` : "Delete video"}
-            </Button>
-          </div>
-        </Dialog>
+                : "Deletes this video and its MP4.",
+            "Posts not sent yet are cancelled with their videos; what's already posted stays on the platforms.",
+            "Videos still rendering are skipped. This can't be undone.",
+            typeof confirm !== "string" && confirm.isFavourite && "You starred this one.",
+          ]}
+          safer={confirm === "all" && starred.length > 0 ? { label: `Keep the ${starred.length} starred`, icon: Star, onClick: () => setConfirm("rest") } : undefined}
+          action={{
+            label: confirm === "rest" ? `Delete ${total - starred.length} videos` : confirm === "all" ? `Delete all ${total}` : "Delete video",
+            icon: Trash2,
+            onClick: doDelete,
+          }}
+          error={error}
+        />
       )}
     </div>
   );

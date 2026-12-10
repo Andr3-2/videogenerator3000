@@ -10,8 +10,8 @@ import { sampleWords } from "@/remotion/timeline";
 import { StyleThumbnail } from "./style-thumbnail";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { AssetCard, CARD_GRID } from "@/components/ui/asset-card";
-import { Dialog } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
 
@@ -100,30 +100,22 @@ export function StyleList() {
         </ul>
       )}
       {deleting && (
-        <Dialog open onClose={() => setDeleting(null)} title={`Delete "${deleting.name}"?`}>
-          <p className="text-sm text-muted-foreground">
-            Videos already made keep their captions. Recipes and new videos can&apos;t use it any more. To try changes without losing it, duplicate it
-            instead.
-          </p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={() => setDeleting(null)}>
-              Keep it
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                const st = deleting;
-                setDeleting(null);
-                create(st);
-              }}
-            >
-              <Copy aria-hidden /> Duplicate instead
-            </Button>
-            <Button variant="destructive" onClick={() => remove(deleting)}>
-              Delete
-            </Button>
-          </div>
-        </Dialog>
+        <ConfirmDialog
+          title={`Delete "${deleting.name}"?`}
+          onClose={() => setDeleting(null)}
+          facts={["Videos already made keep their captions.", "Recipes and new videos can't use it any more."]}
+          keepLabel="Keep it"
+          safer={{
+            label: "Duplicate instead",
+            icon: Copy,
+            onClick: () => {
+              const st = deleting;
+              setDeleting(null);
+              create(st);
+            },
+          }}
+          action={{ label: "Delete", icon: Trash2, onClick: () => remove(deleting) }}
+        />
       )}
     </div>
   );

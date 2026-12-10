@@ -6,13 +6,13 @@ import { BandAvatar, ColorPicker, switchBand } from "@/components/shell/band-pic
 import { refreshStatus, useAppStatus } from "@/components/shell/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import type { BandJson } from "@/lib/bands";
 import { PLATFORM_NAME } from "@/lib/posting";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 type Avatar = { service: "instagram" | "youtube" | "tiktok"; name: string; avatar: string };
 
@@ -255,22 +255,17 @@ export function BandSettings() {
         )}
       </CardContent>
 
-      <Dialog open={confirm} onClose={() => setConfirm(false)} title={`Archive ${band.name}?`}>
-        <div className="flex flex-col gap-4 text-sm">
-          <p>
-            {band.name} disappears from the band picker and its scheduled posts won&apos;t go out while it&apos;s archived. Its songs, videos, posts and numbers
-            are kept, and you can restore it from Settings at any time.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setConfirm(false)} autoFocus>
-              Keep it
-            </Button>
-            <Button variant="destructive" onClick={archive}>
-              <Archive aria-hidden /> Archive
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      <ConfirmDialog
+        open={confirm}
+        title={`Archive ${band.name}?`}
+        onClose={() => setConfirm(false)}
+        facts={[
+          `${band.name} disappears from the band picker, and its scheduled posts won't go out while it's archived.`,
+          "Its songs, videos, posts and numbers are kept, and you can restore it from Settings at any time.",
+        ]}
+        keepLabel="Keep it"
+        action={{ label: "Archive", icon: Archive, onClick: archive }}
+      />
     </Card>
   );
 }

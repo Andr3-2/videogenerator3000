@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.7): one menu, one confirmation
+
+- `ConfirmDialog`/`ConfirmChoice` (`ui/confirm-dialog.tsx`) for every destructive confirmation (15 places; the video page used `window.confirm`, posts/moods/recipes confirmed inline, the song delete was a hand-made `<dialog>`). `ActionMenu` gains a labelled trigger, `note` and `disabled` (Export lyrics moved onto it). `ButtonProps` now include `ref`.
+- Found in Edge: `autoFocus` on Keep ran before `showModal()`, so the dialog's × took the focus; Keep is focused after the dialog opens. Checked with writes blocked: song (40 videos, choice, Archive instead), video page (1 unsent post), mood (Rename instead), Export lyrics menu.
+
 ## 10 Dec 2026 (v0.8.6): one card, picking several, sortable tables
 
 - `AssetCard`/`CARD_GRID`, `ActionMenu` (Popover API), `useSelection`/`SelectionBar`/`SelectBox` on `selection.ts`, `DataTable`/`useSortedRows`/`ViewSwitch` on `sort-rows.ts`, `summarize()` in `video-groups.ts`, `wave-bars.ts` (all tested). Posts moved off its own selection code. A first selection test was wrong (the anchor had moved), not the code.
