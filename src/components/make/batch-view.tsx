@@ -179,7 +179,7 @@ export function BatchView({ id }: { id: string }) {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       {batch.song ? (
         <Link href={`/songs/${batch.song.id}`} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> {batch.song.title}

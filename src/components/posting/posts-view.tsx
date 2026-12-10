@@ -201,7 +201,7 @@ export function PostsView() {
   };
 
   return (
-    <div className={cn("mx-auto flex flex-col gap-5", view === "list" ? "max-w-5xl" : "max-w-3xl")}>
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">Posts</h1>
         <Link href="/calendar" className="text-sm underline">

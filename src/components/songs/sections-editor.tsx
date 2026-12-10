@@ -1,6 +1,6 @@
 "use client";
 
-import { Merge, Play, RotateCcw, Scissors } from "lucide-react";
+import { Merge, Pause, Play, RotateCcw, Scissors } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { SECTION_COLOR, SectionBar } from "@/components/section-bar";
 import { refreshStatus } from "@/components/shell/status";
@@ -78,6 +78,12 @@ export function SectionsEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sections = draft ?? saved;
+  // The section the song is playing in (-1 while paused): its button becomes Pause.
+  const [playingAt, setPlayingAt] = useState(-1);
+  useMediaFrames(audio, (ms, playing) => {
+    const i = playing ? sectionAt(sections, ms) : -1;
+    if (i !== playingAt) setPlayingAt(i);
+  });
   const problem = draft ? sectionsProblem(draft, durationMs) : null;
   const nowMs = () => (audio.current?.currentTime ?? 0) * 1000;
 
@@ -146,9 +152,15 @@ export function SectionsEditor({
                 {formatMs(s.startMs)} – {formatMs(s.endMs)}
               </span>
               <span className="ml-auto flex gap-1">
-                <Button size="icon" variant="ghost" aria-label={`Play ${s.label}`} title="Play" onClick={() => playFrom(audio.current, s.startMs)}>
-                  <Play aria-hidden />
-                </Button>
+                {playingAt === i ? (
+                  <Button size="icon" variant="ghost" aria-label={`Pause ${s.label}`} title="Pause" onClick={() => audio.current?.pause()}>
+                    <Pause aria-hidden />
+                  </Button>
+                ) : (
+                  <Button size="icon" variant="ghost" aria-label={`Play ${s.label}`} title="Play" onClick={() => playFrom(audio.current, s.startMs)}>
+                    <Play aria-hidden />
+                  </Button>
+                )}
                 <Button
                   size="icon"
                   variant="ghost"

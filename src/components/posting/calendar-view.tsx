@@ -79,10 +79,18 @@ export function CalendarView() {
   };
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold tracking-tight">{dateText(month, { month: "long", year: "numeric" }) || " "}</h1>
+          {/* As wide as the longest month name of the year (all twelve stacked, the others invisible), so the arrows
+              beside it stay put when the month changes. */}
+          <h1 className="grid text-2xl font-bold tracking-tight tabular-nums">
+            {Array.from({ length: 12 }, (_, m) => (
+              <span key={m} aria-hidden={m !== month.getMonth()} className={cn("[grid-area:1/1]", m !== month.getMonth() && "invisible")}>
+                {dateText(new Date(month.getFullYear(), m, 1), { month: "long", year: "numeric" }) || " "}
+              </span>
+            ))}
+          </h1>
           <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
             <ChevronLeft aria-hidden />
           </Button>

@@ -24,7 +24,7 @@ export function SettingsView() {
   // Buffer and video hosting only matter to a band that posts.
   const posting = status?.setup.posting ?? true;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">

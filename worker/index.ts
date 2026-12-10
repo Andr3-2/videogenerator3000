@@ -1,6 +1,6 @@
 // The Node worker: renders videos with Remotion, processes library clips, and (from step 6) sends posts to Buffer.
 import { Worker } from "bullmq";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import IORedis from "ioredis";
 import { db, schema } from "../src/db";
 import { ClipStopped, processClip, scanWatchedFolder, updateYtDlp } from "./clips";
@@ -15,6 +15,8 @@ import { syncAllBands } from "../src/lib/metrics";
 import { convertImportsToSources } from "../src/lib/clip-sources";
 import { postingRound, recoverPosts, sweepHosted } from "./posting";
 import { RenderCancelled, renderVideo } from "./render";
+import { clipQueue, enqueueClip, enqueueRender, renderQueue } from "../src/lib/queue";
+import { orphans } from "../src/lib/orphans";
 
 const connection = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null });
 
@@ -44,7 +46,8 @@ const render = new Worker(
       console.log(`[render] ${videoId} done: ${filePath}`);
     } catch (err) {
       if (err instanceof RenderCancelled) {
-        // Deleted: nothing to record. Paused: it starts over when resumed (a render can't carry on halfway).
+        // Deleted or stopped: the page already recorded it. Paused: it starts over when resumed (a render can't carry
+        // on halfway).
         if (err.reason === "paused") await setVideo({ progress: 0 });
         console.log(`[render] ${videoId} ${err.reason}`);
         return;
@@ -116,20 +119,54 @@ const clips = new Worker(
 );
 
 for (const w of [render, clips]) {
-  w.on("failed", (job, err) => console.error(`[${w.name}] job ${job?.id} failed: ${err.message}`));
+  w.on("failed", (job, err) => {
+    console.error(`[${w.name}] job ${job?.id} failed: ${err.message}`);
+    // A job BullMQ gave up on without running it to the end (it stalled: the worker stopped mid-way more than once)
+    // never reached the handler above, so its video or clip would wait forever: mark it failed, so Try again works.
+    if (job && /stalled/i.test(err.message)) markStalled(w.name, job.data).catch((e) => console.error(`[${w.name}] ${e.message}`));
+  });
+}
+
+async function markStalled(queue: string, data: { videoId?: string; clipId?: string }) {
+  const error = "It stopped when the worker restarted. Try again.";
+  const waiting = inArray(schema.videos.status, ["queued", "running"]);
+  if (queue === "render" && data.videoId)
+    await db.update(schema.videos).set({ status: "failed", error }).where(and(eq(schema.videos.id, data.videoId), waiting));
+  if (queue === "clips" && data.clipId)
+    await db
+      .update(schema.clips)
+      .set({ status: "failed", error })
+      .where(and(eq(schema.clips.id, data.clipId), inArray(schema.clips.status, ["queued", "running"])));
 }
 
 // Work that was running when the worker last stopped goes back in line: its job is handed out again, and only a
-// waiting clip or video is started (see above).
+// waiting clip or video is started (see above). A waiting one whose job was lost (BullMQ dropped it) gets a new job.
 Promise.all([
   db.update(schema.clips).set({ status: "queued" }).where(eq(schema.clips.status, "running")),
   db.update(schema.videos).set({ status: "queued" }).where(eq(schema.videos.status, "running")),
 ])
+  .then(requeueOrphans)
   .catch((err) => console.error(`[worker] ${err.message}`))
   .finally(() => {
     render.run();
     clips.run();
   });
+
+/** Videos and clips waiting in line with no job in the queue to start them get one. */
+async function requeueOrphans() {
+  const live = ["waiting", "active", "delayed", "prioritized", "waiting-children"] as const;
+  const [videoJobs, clipJobs, videos, clipRows] = await Promise.all([
+    renderQueue().getJobs([...live]),
+    clipQueue().getJobs([...live]),
+    db.select({ id: schema.videos.id }).from(schema.videos).where(eq(schema.videos.status, "queued")).orderBy(asc(schema.videos.createdAt), asc(schema.videos.index)),
+    db.select({ id: schema.clips.id }).from(schema.clips).where(eq(schema.clips.status, "queued")).orderBy(asc(schema.clips.createdAt)),
+  ]);
+  const lostVideos = orphans(videos.map((v) => v.id), videoJobs.map((j) => j?.data?.videoId));
+  const lostClips = orphans(clipRows.map((c) => c.id), clipJobs.map((j) => j?.data?.clipId));
+  for (const videoId of lostVideos) await enqueueRender({ videoId });
+  for (const clipId of lostClips) await enqueueClip({ clipId });
+  if (lostVideos.length + lostClips.length) console.log(`[worker] back in line: ${lostVideos.length} render(s), ${lostClips.length} clip(s)`);
+}
 
 // The watched folder is checked every 30 seconds for new clips.
 const watchTimer = setInterval(() => scanWatchedFolder().catch((err) => console.error(`[watch] ${err.message}`)), 30_000);

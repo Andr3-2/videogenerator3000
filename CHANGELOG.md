@@ -4,6 +4,22 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.8 — 2026-12-10
+
+### New
+- A video that's waiting or rendering has a Stop button on its page. A stopped video can be tried again or deleted.
+- The song page shows its videos as the same cards as the Videos page.
+
+### Changed
+- Every page has the same width.
+- The Any / Vertical / Square switches are the same height as buttons and fields, so the stock footage search, the YouTube link box and the Dashboard's Period line up.
+- A section's play button turns into Pause while that section plays.
+- The Calendar's arrows stay in place when the month changes.
+
+### Fixed
+- Filters on Videos, Posts and the other lists sometimes did nothing until the page was reloaded (after arriving through a link).
+- A video could stay "Waiting to render" forever after the app was restarted mid-render. It's now put back in line, or marked as failed so you can try again.
+
 ## 0.8.7 — 2026-12-10
 
 ### Changed

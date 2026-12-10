@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { queryWith, readFilters } from "@/lib/url-filters";
 
 const EVENT = "vg3000:url-filters";
@@ -13,17 +13,26 @@ const subscribe = (cb: () => void) => {
   };
 };
 
-/** This page's path (the first one it's read on) and the last query it saw there. */
+/**
+ * This page's path and the last query it saw there. The path is claimed once the page is on screen (an effect), not
+ * on its first render: a link renders the new page before Next updates the address, and a prefetched page renders
+ * hidden, so the address then still belongs to another page. Claiming it there left the filters deaf until a reload.
+ */
 function pageAddress() {
   let path: string | null = null;
   let search = "";
   return {
     read() {
-      path ??= window.location.pathname;
-      if (window.location.pathname === path) search = window.location.search;
+      if (path !== null && window.location.pathname === path) search = window.location.search;
       return search;
     },
-    path: () => path ?? window.location.pathname,
+    /** Called once the page is showing: true when this just claimed the path. */
+    claim() {
+      if (path !== null) return false;
+      path = window.location.pathname;
+      return true;
+    },
+    path: () => path,
   };
 }
 
@@ -35,12 +44,16 @@ function pageAddress() {
 export function useUrlFilters<K extends string>(keys: readonly K[]) {
   const [mine] = useState(pageAddress);
   const search = useSyncExternalStore(subscribe, mine.read, () => "");
+  // Effects run after Next has written the new address, and only while the page is shown.
+  useEffect(() => {
+    if (mine.claim()) window.dispatchEvent(new Event(EVENT));
+  }, [mine]);
   const keyList = keys.join(",");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyList stands for keys
   const values = useMemo(() => readFilters(search, keys), [search, keyList]);
   const set = useCallback(
     (changes: Partial<Record<K, string | null>>) => {
-      const path = mine.path();
+      const path = mine.path() ?? (mine.claim(), mine.path());
       if (window.location.pathname !== path) return;
       window.history.replaceState(window.history.state, "", path + queryWith(window.location.search, changes) + window.location.hash);
       window.dispatchEvent(new Event(EVENT));

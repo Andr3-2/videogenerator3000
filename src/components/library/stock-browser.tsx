@@ -101,8 +101,8 @@ export function StockBrowser({ moods, initialQuery, onKept, inSetup = false }: {
         if (link.trim()) openLink();
       }}
     >
-      <div className="flex flex-wrap gap-2">
-        <label className="flex h-10 min-w-64 flex-1 items-center gap-2 rounded-md border bg-card px-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex h-9 min-w-64 flex-1 items-center gap-2 rounded-md border border-input bg-background px-2.5 focus-within:ring-2 focus-within:ring-ring">
           <Link2 className="size-4 text-muted-foreground" aria-hidden />
           <input
             type="url"

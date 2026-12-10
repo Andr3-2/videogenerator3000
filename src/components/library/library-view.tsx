@@ -25,7 +25,7 @@ export function LibraryView({ initialTab, initialQuery }: { initialTab: Tab; ini
   }, [loadMoods]);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight">Library</h1>
         <p className="text-sm text-muted-foreground">Footage for your videos. Every clip is stored vertical at 1080 × 1920, tagged with moods that builds pick from.</p>

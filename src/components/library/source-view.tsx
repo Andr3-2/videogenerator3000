@@ -84,7 +84,7 @@ export function SourceView({ id }: { id: string }) {
   const clipSeconds = source.clips.reduce((n, c) => n + ((c.cutEndMs ?? 0) - (c.cutStartMs ?? 0)), 0);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <Link href="/library" className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Library
       </Link>

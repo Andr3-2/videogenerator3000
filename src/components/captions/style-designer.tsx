@@ -151,7 +151,7 @@ export function StyleDesigner({ id }: { id: string }) {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <Link href="/captions" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Caption styles
       </Link>

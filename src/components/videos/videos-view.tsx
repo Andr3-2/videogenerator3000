@@ -244,21 +244,26 @@ export function VideosView() {
   );
 }
 
-/** A batch or a video as a card: a frame from it (playing while hovered), the song, part and how far it got. */
-function VideoCard({
+/**
+ * A batch or a video as a card: a frame from it (playing while hovered), the song, part and how far it got. On a
+ * song's own page (`inSong`) the title is the kind instead of the song's name.
+ */
+export function VideoCard({
   s,
   index,
   menu,
   picked,
   selecting,
   onSelect,
+  inSong = false,
 }: {
   s: VideoSummary;
   index: number;
   menu: (MenuItem | false)[];
-  picked: boolean;
-  selecting: boolean;
-  onSelect: (on: boolean, shift: boolean) => void;
+  picked?: boolean;
+  selecting?: boolean;
+  onSelect?: (on: boolean, shift: boolean) => void;
+  inSong?: boolean;
 }) {
   const { hover, props } = useHover();
   return (
@@ -272,7 +277,7 @@ function VideoCard({
       selecting={selecting}
       onSelect={onSelect}
       menu={menu}
-      title={s.songTitle}
+      title={inSong ? s.kindLabel : s.songTitle}
       media={
         <>
           {s.thumbId ? (
@@ -286,7 +291,7 @@ function VideoCard({
               <AlertTriangle className="size-5 text-amber-400" aria-hidden /> {s.status}
             </span>
           )}
-          <span className="absolute bottom-1.5 left-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white">{s.kindLabel}</span>
+          {!inSong && <span className="absolute bottom-1.5 left-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white">{s.kindLabel}</span>}
           {s.starred > 0 && (
             <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[11px] text-amber-300">
               <Star className="size-3 fill-current" aria-hidden /> {s.starred}

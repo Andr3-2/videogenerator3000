@@ -220,7 +220,7 @@ export function SongEditor({ id }: { id: string }) {
   const hasLyrics = words.length > 0;
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <Link href="/" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> All songs
       </Link>

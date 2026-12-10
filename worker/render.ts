@@ -15,6 +15,7 @@ import { backgroundFile } from "../src/lib/lyric-video-files";
 import { h264Args, remotionEncoding } from "../src/lib/video-encoder";
 import { ClipStopped, run, runSeeking } from "./clips";
 import { withEncoder } from "./encoder";
+import { stopReason } from "../src/lib/download-control";
 
 // The worker reaches the web app over the Docker network for audio and fonts.
 const APP_URL = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -43,10 +44,13 @@ function serveUrl() {
   return bundled;
 }
 
-/** Thrown when a render is stopped because its video was deleted (a cancelled batch) or paused (a paused batch). */
+/**
+ * Thrown when a render is stopped because its video was deleted (a cancelled batch), paused (a paused batch) or
+ * stopped from its page (marked failed).
+ */
 export class RenderCancelled extends Error {
-  constructor(readonly reason: "deleted" | "paused") {
-    super(reason === "paused" ? "Paused" : "Cancelled");
+  constructor(readonly reason: "deleted" | "paused" | "stopped") {
+    super(reason === "paused" ? "Paused" : reason === "stopped" ? "Stopped" : "Cancelled");
   }
 }
 
@@ -125,7 +129,8 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
   const finalPath = path.join(dirs.renders, `${videoId}.mp4`);
   const partPath = `${finalPath}.part.mp4`;
   const bgPath = backgroundFile(videoId);
-  // Every 2 s, check the video still exists and isn't paused: cancelling a batch deletes it, pausing one marks it.
+  // Every 2 s, check the video still exists and isn't paused or stopped: cancelling a batch deletes it, pausing one
+  // marks it, and Stop on the video's page marks it failed.
   const { cancelSignal, cancel } = makeCancelSignal();
   const bgStop = new AbortController();
   let cancelled: RenderCancelled["reason"] | null = null;
@@ -136,7 +141,7 @@ export async function renderVideo(videoId: string, onProgress: (p: number) => vo
         columns: { status: true },
       })
       .catch(() => ({ status: "running" as const }));
-    const reason = !still ? "deleted" : still.status === "paused" ? "paused" : null;
+    const reason = stopReason(still);
     if (reason && !cancelled) {
       cancelled = reason;
       cancel();

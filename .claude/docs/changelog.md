@@ -2,6 +2,14 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.8): stuck renders, one page width, filters after a link
+
+- **Stuck render:** a lyric video sat "queued" at 3% with no BullMQ job. The worker was killed mid-render (a rebuild), BullMQ failed the job as "stalled more than allowable limit" without running our handler, and the worker's start reset the video to queued. Fix: `requeueOrphans` on worker start (`src/lib/orphans.ts`, tested), the `failed` listener marks a stalled job's video/clip failed, and `POST /api/videos/[id]/stop` plus a Stop button (the render watch uses `stopReason`, so "failed" cancels it). The stuck video was picked up again on restart.
+- **Filters dead after a link:** `useUrlFilters` claimed the page's path on first render, but a link renders the new page before Next updates the address (and prefetched pages render hidden), so the page could hold the previous page's path and ignore every `set`. The path is now claimed in an effect. Reproduced in Edge (Dashboard → Videos → chip: URL unchanged) and checked fixed for Videos, Posts, a direct `?kind=lyric` link and Back.
+- `PAGE_WIDTH` (max-w-6xl) in `<Page>`; 16 page containers lost their own widths (all eleven checked pages span the same 302–1454 px at 1500 px). `Segmented` was 42 px, now 36. `VideoCard` exported for the song page; `VideoList` removed.
+- ui.3 (Duplicate vs Save style heights) didn't reproduce: both 36 px at 700–1300 px wide.
+- Gotcha: the app image is built under `worker` (`web` only uses it), so `docker compose build web` does nothing.
+
 ## 10 Dec 2026 (v0.8.7): one menu, one confirmation
 
 - `ConfirmDialog`/`ConfirmChoice` (`ui/confirm-dialog.tsx`) for every destructive confirmation (15 places; the video page used `window.confirm`, posts/moods/recipes confirmed inline, the song delete was a hand-made `<dialog>`). `ActionMenu` gains a labelled trigger, `note` and `disabled` (Export lyrics moved onto it). `ButtonProps` now include `ref`.

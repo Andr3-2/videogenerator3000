@@ -70,7 +70,8 @@ export function Segmented<T extends string>({
       <span id={id} className="text-sm font-medium">
         {label}
       </span>
-      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-0.5 rounded-md border bg-card p-0.5">
+      {/* 36 px in all, like every button and field: 30 px buttons inside the 2 px padding and the border. */}
+      <div role="group" aria-labelledby={id} className="flex min-h-9 flex-wrap gap-0.5 rounded-md border bg-card p-0.5">
         {options.map((o) => (
           <button
             key={o.value}
@@ -78,7 +79,7 @@ export function Segmented<T extends string>({
             aria-pressed={value === o.value}
             onClick={() => onChange(o.value)}
             className={cn(
-              "min-h-9 flex-1 rounded px-2.5 text-sm transition-colors",
+              "min-h-[30px] flex-1 rounded px-2.5 text-sm transition-colors",
               value === o.value ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
             )}
           >

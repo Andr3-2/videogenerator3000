@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Download, Plus, RotateCcw, Send, Star, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download, Plus, RotateCcw, Send, Square, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -56,6 +56,9 @@ export function VideoView({ id }: { id: string }) {
   const [posts, setPosts] = useState<PostRow[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [deletingNow, setDeletingNow] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [stoppingNow, setStoppingNow] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   // A band that only makes videos has no Post button; Download MP4 becomes the main action.
@@ -95,6 +98,18 @@ export function VideoView({ id }: { id: string }) {
     load();
   }
 
+  async function stop() {
+    setStopError(null);
+    setStoppingNow(true);
+    const res = await fetch(`/api/videos/${id}/stop`, { method: "POST" });
+    setStoppingNow(false);
+    if (!res.ok) return setStopError((await res.json().catch(() => null))?.error ?? "Could not stop the render.");
+    setStopping(false);
+    toast({ title: "Render stopped" });
+    refreshStatus();
+    load();
+  }
+
   async function remove() {
     setDeleteError(null);
     setDeletingNow(true);
@@ -112,7 +127,7 @@ export function VideoView({ id }: { id: string }) {
   const pct = Math.round(video.progress * 100);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       {video.mode === "batch" ? (
         <Link href={`/batches/${video.buildId}`} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> {video.songTitle ? `${video.songTitle}: ` : ""}batch of {video.batchSize ?? "videos"}
@@ -165,7 +180,7 @@ export function VideoView({ id }: { id: string }) {
           ) : video.status === "failed" ? (
             <div className="flex aspect-[9/16] w-full max-w-[360px] flex-col items-center justify-center gap-3 self-center rounded-xl border bg-card p-6 text-center">
               <AlertTriangle className="size-8 text-red-600" aria-hidden />
-              <p className="font-medium">The render failed</p>
+              <p className="font-medium">{video.error?.startsWith("Stopped") ? "Render stopped" : "The render failed"}</p>
               <p className="text-sm text-muted-foreground">{video.error ?? "Unknown error."}</p>
               {video.song && (
                 <Button onClick={retry}>
@@ -190,6 +205,9 @@ export function VideoView({ id }: { id: string }) {
                   ? "Its batch is paused. Resume it on the batch page."
                   : "Renders run on your PC's CPU. You can leave this page; it keeps going."}
               </p>
+              <Button variant="outline" size="sm" onClick={() => setStopping(true)}>
+                <Square aria-hidden /> Stop
+              </Button>
             </div>
           )}
         </div>
@@ -275,6 +293,20 @@ export function VideoView({ id }: { id: string }) {
           )}
         </div>
       </div>
+      {stopping && (
+        <ConfirmDialog
+          title="Stop this render?"
+          onClose={() => setStopping(false)}
+          facts={[
+            video.status === "running" && `It's ${pct}% done; that's lost, and Try again starts it over.`,
+            "The video stays here as stopped: try again or delete it.",
+          ]}
+          keepLabel="Keep rendering"
+          action={{ label: "Stop render", icon: Square, onClick: stop }}
+          busy={stoppingNow}
+          error={stopError}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title="Delete this video?"

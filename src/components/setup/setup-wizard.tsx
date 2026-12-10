@@ -95,7 +95,7 @@ export function SetupWizard() {
     );
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 py-2 md:py-6">
+    <div className="flex flex-col gap-6 py-2 md:py-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight">
@@ -203,7 +203,7 @@ function Intro({ onStart, skip, shared, band }: { onStart: () => void; skip: Rea
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl animate-rise-in flex-col gap-10 py-4 md:py-12">
+    <div className="flex animate-rise-in flex-col gap-10 py-4 md:py-12">
       <div className="flex justify-end">{skip}</div>
       <div className="flex flex-col items-center gap-4 text-center">
         <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">VIDEO GENERATOR 3000</h1>

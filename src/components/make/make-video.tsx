@@ -202,7 +202,7 @@ export function MakeVideo({ songId }: { songId: string }) {
   if (!song || !range) return <p className="text-sm text-muted-foreground">{message ?? "Loading the song…"}</p>;
   if (song.analysisStatus !== "ready") {
     return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <p>Analyse &ldquo;{song.title}&rdquo; before making a video from it.</p>
         <Link href={`/songs/${song.id}`} className="text-sm underline">
           Back to the song
@@ -381,7 +381,7 @@ export function MakeVideo({ songId }: { songId: string }) {
   });
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <Link href="/videos" className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Videos
       </Link>
