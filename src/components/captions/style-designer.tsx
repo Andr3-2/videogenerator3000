@@ -18,6 +18,7 @@ import { CaptionPreview, samplePreview, songPreview, useLoadedFont, type Preview
 import { ColorField, Field, Segmented, Slider, CheckField } from "./controls";
 import { findOverlaps } from "./measure";
 import { toast } from "@/components/ui/toast";
+import { Select } from "@/components/ui/select";
 
 type Style = { id: string; name: string; fontId: string | null; settings: CaptionSettings };
 type SongOption = { id: string; title: string; analysisStatus: string };
@@ -190,19 +191,13 @@ export function StyleDesigner({ id }: { id: string }) {
             <label htmlFor="preview-song" className="text-muted-foreground">
               Lyrics
             </label>
-            <select
+            <Select
               id="preview-song"
               value={songId}
-              onChange={(e) => setSongId(e.target.value)}
-              className="h-9 min-w-0 flex-1 rounded-md border bg-card px-2 text-sm"
-            >
-              <option value="">Sample lyrics</option>
-              {songs.map((so) => (
-                <option key={so.id} value={so.id}>
-                  {so.title}
-                </option>
-              ))}
-            </select>
+              onChange={setSongId}
+              options={[{ value: "", label: "Sample lyrics" }, ...songs.map((so) => ({ value: so.id, label: so.title }))]}
+              className="flex-1"
+            />
           </div>
           <CaptionPreview style={s} font={font} source={source} fitHeight />
           {songs.length === 0 && <p className="text-xs text-muted-foreground">Analyse a song to preview the style with its real lyrics and audio.</p>}

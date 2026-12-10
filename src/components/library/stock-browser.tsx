@@ -20,6 +20,7 @@ import { useHover } from "@/lib/use-hover";
 import { FramingEditor, type Framing } from "./framing-editor";
 import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
 import { TimeInput } from "@/components/time-input";
+import { Select } from "@/components/ui/select";
 
 type SearchResult = { results: StockVideo[]; sources: { pexels?: boolean; pixabay?: boolean; youtube?: boolean }; errors: string[] };
 
@@ -437,14 +438,11 @@ function StockDialog({
           )}
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">Play over a song</span>
-            <select value={songId} onChange={(e) => setSongId(e.target.value)} className="h-9 rounded-md border bg-card px-2">
-              <option value="">No sound</option>
-              {songs.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={songId}
+              onChange={setSongId}
+              options={[{ value: "", label: "No sound" }, ...songs.map((s) => ({ value: s.id, label: s.title }))]}
+            />
           </label>
           {songId && <audio ref={audio} src={`/api/songs/${songId}/audio`} preload="auto" />}
           <p className="text-xs text-muted-foreground">

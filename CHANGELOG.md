@@ -4,6 +4,12 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.5 — 2026-12-10
+
+### Changed
+- Every dropdown looks and works the same, at the same height as the other fields, with a tick on the chosen option: the caption designer's lyrics, the Library preview's song, Generate clips' recipe, post schedules, Buffer channels and the Videos song filter.
+- Dropdowns work from the keyboard: arrows, Enter, Esc, and typing a letter jumps to an option. Inside a dialog the list is never cut off.
+
 ## 0.8.4 — 2026-12-10
 
 ### New

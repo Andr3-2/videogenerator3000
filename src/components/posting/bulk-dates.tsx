@@ -6,6 +6,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { changeTimes, EVERY_DAYS, everyLabel, localDate, PLATFORM_COLOR, PLATFORM_NAME, type DateChange } from "@/lib/posting";
 import { cn } from "@/lib/utils";
 import { shortWhen, type PostRow } from "./post-items";
+import { Select } from "@/components/ui/select";
 
 type Kind = DateChange["kind"];
 const KINDS: { value: Kind; label: string; hint: string }[] = [
@@ -144,13 +145,7 @@ export function BulkDatesDialog({ posts, onClose, onSaved }: { posts: PostRow[];
             </label>
             <label className="flex flex-col gap-1">
               How often
-              <select value={everyDays} onChange={(e) => setEveryDays(Number(e.target.value))} className="h-9 rounded-md border bg-card px-2">
-                {EVERY_DAYS.map((d) => (
-                  <option key={d} value={d}>
-                    {everyLabel(d)}
-                  </option>
-                ))}
-              </select>
+              <Select<number> value={everyDays} onChange={setEveryDays} options={EVERY_DAYS.map((d) => ({ value: d, label: everyLabel(d) }))} />
             </label>
           </>
         )}

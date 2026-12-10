@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import type { PlatformId } from "@/lib/platforms";
 import { EVERY_DAYS, everyLabel, PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS, type PostingDefaults } from "@/lib/posting";
+import { Select } from "@/components/ui/select";
 
 type Channel = { id: string; service: PlatformId; name: string; displayName: string | null; avatar: string | null; isDisconnected: boolean };
 type State = {
@@ -133,19 +134,18 @@ export function BufferSettings() {
                       <span className="size-3 rounded-full" style={{ background: PLATFORM_COLOR[p] }} aria-hidden /> {PLATFORM_NAME[p]}
                     </span>
                     {mine.length ? (
-                      <select
+                      <Select
                         aria-label={`${PLATFORM_NAME[p]} channel`}
-                        value={d.channelId ?? ""}
-                        onChange={(e) => change(p, { channelId: e.target.value || null })}
-                        className="h-9 min-w-48 flex-1 rounded-md border bg-card px-2 text-sm"
-                      >
-                        {mine.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.displayName || c.name}
-                            {c.isDisconnected ? " (disconnected in Buffer)" : ""}
-                          </option>
-                        ))}
-                      </select>
+                        value={d.channelId}
+                        onChange={(channelId) => change(p, { channelId })}
+                        options={mine.map((c) => ({
+                          value: c.id,
+                          label: c.displayName || c.name,
+                          hint: c.isDisconnected ? "(disconnected in Buffer)" : undefined,
+                        }))}
+                        placeholder="Choose a channel…"
+                        className="min-w-48 flex-1"
+                      />
                     ) : (
                       <span className="flex-1 text-sm text-muted-foreground">
                         No {PLATFORM_NAME[p]} channel in Buffer.{" "}
@@ -161,17 +161,11 @@ export function BufferSettings() {
                       <CheckField label="On by default" checked={d.on} onChange={(on) => change(p, { on })} />
                       <label className="flex items-center gap-2 text-sm">
                         <span className="text-muted-foreground">Schedule</span>
-                        <select
+                        <Select<PostingDefaults[PlatformId]["everyDays"]>
                           value={d.everyDays}
-                          onChange={(e) => change(p, { everyDays: Number(e.target.value) as PostingDefaults[PlatformId]["everyDays"] })}
-                          className="h-9 rounded-md border bg-card px-2"
-                        >
-                          {EVERY_DAYS.map((n) => (
-                            <option key={n} value={n}>
-                              {everyLabel(n)}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(everyDays) => change(p, { everyDays })}
+                          options={EVERY_DAYS.map((n) => ({ value: n, label: everyLabel(n) }))}
+                        />
                       </label>
                       <label className="flex items-center gap-2 text-sm">
                         <span className="text-muted-foreground">at</span>

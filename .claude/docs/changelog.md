@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.5): one dropdown
+
+- `Select` (`ui/select.tsx`) on `listbox.ts` (`moveActive`, `findTyped`, `placeMenu`, tested). The list is a `popover="auto"` opened by `popoverTarget`, so the browser handles Esc, outside clicks and the top layer; the component follows its `toggle` event. ESLint `no-restricted-syntax` refuses `<select>` in `src/**/*.tsx` (checked with a throwaway file).
+- Checked in Edge with writes blocked: Videos song filter by mouse, keys and type-to-find (address updated), Esc keeps focus, outside click and a second click close; in the bulk "Change dates" dialog the list is above the modal and picking keeps the dialog open.
+
 ## 10 Dec 2026 (v0.8.4): one look for the selected part, undo/redo, unsaved bar and leave guard
 
 - `range-handle.tsx` (`SELECTED_PART_CLASS`, `HANDLE_CLASS`, `arrowStep`), `undo-history.ts` (tested) + `useHistory`, `undo.tsx` (`useUndoKeys` skips typing targets and hidden pages, `UndoButtons`), `unsaved.tsx` (`useLeaveGuard`, `LeaveGuard` catches in-app link clicks in the capture phase, `UnsavedBar`). WaveSurfer handles live in its shadow DOM, so the cutter styles them and adds the slider role and keys itself.

@@ -10,6 +10,7 @@ import { anyFilter } from "@/lib/url-filters";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { filterVideos, groupVideos, songsIn, type VideoKind } from "@/lib/video-groups";
 import { VideoList, useVideoRows } from "./video-list";
+import { Select } from "@/components/ui/select";
 
 const KINDS: { value: VideoKind | null; label: string }[] = [
   { value: null, label: "All" },
@@ -56,19 +57,13 @@ export function VideosView() {
             <FilterChip key={o.label} active={kind === o.value} onClick={() => setFilters({ kind: o.value })} label={o.label} count={countOf(o.value)} />
           ))}
         </FilterGroup>
-        <select
+        <Select
           aria-label="Song"
           value={songId ?? ""}
-          onChange={(e) => setFilters({ song: e.target.value || null })}
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-        >
-          <option value="">All songs</option>
-          {songs.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>
+          onChange={(song) => setFilters({ song: song || null })}
+          options={[{ value: "", label: "All songs" }, ...songs.map((s) => ({ value: s.id, label: s.title }))]}
+          className="min-w-40"
+        />
       </FilterBar>
 
       {items === null ? (

@@ -13,6 +13,7 @@ import { CAPTION_LIMITS, EVERY_DAYS, everyLabel, localDate, PLATFORM_COLOR, PLAT
 import { cn } from "@/lib/utils";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
+import { Select } from "@/components/ui/select";
 
 export type PostableVideo = { id: string; index: number };
 type Settings = { band: { id: string; name: string; postText: string | null } | null; key: string | null; defaults: PostingDefaults };
@@ -207,18 +208,12 @@ export function PostDialog({
                       <span className="inline-flex w-24 items-center gap-2 font-medium">
                         <span className="size-2.5 rounded-full" style={{ background: PLATFORM_COLOR[p] }} aria-hidden /> {PLATFORM_NAME[p]}
                       </span>
-                      <select
+                      <Select<number>
                         aria-label={`${PLATFORM_NAME[p]} rhythm`}
                         value={rhythm[p].everyDays}
-                        onChange={(e) => setRhythm({ ...rhythm, [p]: { ...rhythm[p], everyDays: Number(e.target.value) } })}
-                        className="h-9 rounded-md border bg-card px-2"
-                      >
-                        {EVERY_DAYS.map((n) => (
-                          <option key={n} value={n}>
-                            {everyLabel(n)}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(everyDays) => setRhythm({ ...rhythm, [p]: { ...rhythm[p], everyDays } })}
+                        options={EVERY_DAYS.map((n) => ({ value: n, label: everyLabel(n) }))}
+                      />
                       <span className="text-muted-foreground">at</span>
                       <input
                         type="time"

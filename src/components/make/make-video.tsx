@@ -28,6 +28,7 @@ import type { SongSection } from "@/lib/song-sections";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 import { StyleThumbnail } from "@/components/captions/style-thumbnail";
+import { Select } from "@/components/ui/select";
 
 type SongWord = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean };
 type Part = { id: string; name: string; startMs: number; endMs: number };
@@ -583,14 +584,13 @@ export function MakeVideo({ songId }: { songId: string }) {
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-56 flex-col gap-1 text-sm">
               <span className="font-medium">Recipe</span>
-              <select value={recipeId} onChange={(e) => applyRecipe(e.target.value)} className="h-9 rounded-md border bg-card px-2" disabled={!recipes.length}>
-                <option value="">{recipes.length ? "Choose a recipe…" : "No recipes yet"}</option>
-                {recipes.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+              <Select
+                value={recipeId || null}
+                onChange={applyRecipe}
+                options={recipes.map((r) => ({ value: r.id, label: r.name }))}
+                placeholder={recipes.length ? "Choose a recipe…" : "No recipes yet"}
+                disabled={!recipes.length}
+              />
             </label>
             {recipeName === null ? (
               <Button variant="outline" onClick={() => setRecipeName(recipes.find((r) => r.id === recipeId)?.name ?? "")}>
