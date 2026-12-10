@@ -1,24 +1,28 @@
 "use client";
 
-import { Magnet, Pause, Play, Repeat, ZoomIn } from "lucide-react";
+import { Magnet, Pause, Play, Repeat } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onSpaceKey } from "@/components/player-surface";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import { Button } from "@/components/ui/button";
 import { SectionBar } from "@/components/section-bar";
+import { TimelineOverview, useScrub, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
+import { fitView, ticksIn, type View } from "@/lib/timeline-view";
 import type { SongSection } from "@/lib/song-sections";
 import { cssVar, isDark, subscribeTheme } from "@/lib/theme";
+import { onVolumeSaved, savedVolume } from "@/lib/volume";
 import { cn, formatMs } from "@/lib/utils";
 
 /** The waveform's colours from the current theme (a canvas can't read CSS variables itself). */
-const waveColors = () => ({ waveColor: cssVar("--muted-foreground"), progressColor: cssVar("--foreground"), cursorColor: cssVar("--foreground") });
+const waveColors = () => ({ waveColor: cssVar("--muted-foreground"), progressColor: cssVar("--foreground"), cursorColor: cssVar("--destructive") });
 
 export type Range = { startMs: number; endMs: number };
 export type LineMark = { startMs: number; endMs: number; text: string };
 
 const SNAP_MS = 400; // a handle dropped this close to a line or downbeat jumps onto it
 const LINE_PAD_MS = 120; // start a little before the first word, end a little after the last
+const MIN_SPAN = 2000; // the closest zoom: 2 s across the waveform
 
 /** The nearest snap point to `ms` within reach, preferring lyric line edges over downbeats. */
 export function snap(ms: number, edge: "start" | "end", lines: LineMark[], downbeats: number[]) {
@@ -49,8 +53,13 @@ export function WaveformCutter({
   sections?: SongSection[];
   onSection?: (index: number, extend: boolean) => void;
 }) {
-  // The part of the song the waveform shows (it scrolls when zoomed), so the section bands stay over it.
-  const [view, setView] = useState<{ start: number; end: number; duration: number } | null>(null);
+  // The part of the song the waveform shows, zoomed and scrolled like every timeline (timeline-zoom.tsx); the
+  // section bands and the ruler follow it.
+  const [lengthMs, setLengthMs] = useState(0);
+  const [view, setView] = useState<View>({ from: 0, to: 1 });
+  const [nowMs, setNowMs] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const rulerHead = useRef<HTMLSpanElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const ws = useRef<WaveSurfer | null>(null);
   const region = useRef<Region | null>(null);
@@ -58,7 +67,6 @@ export function WaveformCutter({
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
   const [snapOn, setSnapOn] = useState(true);
-  const [zoom, setZoom] = useState(0);
   const dark = useSyncExternalStore(subscribeTheme, isDark, () => false);
   useEffect(() => {
     ws.current?.setOptions(waveColors());
@@ -87,11 +95,18 @@ export function WaveformCutter({
       barWidth: 2,
       barGap: 1,
       barRadius: 2,
+      cursorWidth: 2,
       dragToSeek: true,
+      hideScrollbar: true, // the bar under the ruler shows where you are instead
+      autoCenter: false,
       plugins: [regions],
     });
     ws.current = w;
     opts.current.onMedia?.(w.getMediaElement());
+    // Its audio isn't on the page, so the app-wide volume memory can't reach it: the saved volume is set here.
+    const saved = savedVolume();
+    if (saved !== null) w.setVolume(saved);
+    const stopVolume = onVolumeSaved((v) => w.setVolume(v));
     w.on("ready", () => {
       const r = regions.addRegion({
         start: latest.current.startMs / 1000,
@@ -101,18 +116,28 @@ export function WaveformCutter({
         resize: true,
       });
       region.current = r;
+      const ms = w.getDuration() * 1000;
+      setLengthMs(ms);
+      setView({ from: 0, to: ms });
       setReady(true);
-      readView();
     });
-    const readView = () => {
-      const duration = w.getDuration();
-      const full = w.getWrapper().scrollWidth || 1;
-      if (!duration) return;
-      const start = (w.getScroll() / full) * duration;
-      setView({ start, end: Math.min(start + (w.getWidth() / full) * duration, duration), duration });
+    // WaveSurfer scrolls on its own while playing past the edge: the view follows.
+    w.on("scroll", (start, end) => {
+      const from = start * 1000;
+      const to = end * 1000;
+      setView((v) => (Math.abs(v.from - from) > 5 || Math.abs(v.to - to) > 5 ? { from, to } : v));
+    });
+    const moveHead = (sec: number) => {
+      const { from, to } = shown.current;
+      const el = rulerHead.current;
+      if (!el) return;
+      const ms = sec * 1000;
+      el.style.display = ms >= from && ms <= to ? "" : "none";
+      el.style.left = `${((ms - from) / Math.max(to - from, 1)) * 100}%`;
     };
-    w.on("scroll", (start, end) => setView({ start, end, duration: w.getDuration() }));
-    w.on("zoom", () => requestAnimationFrame(readView));
+    w.on("timeupdate", moveHead);
+    w.on("seeking", (sec) => setNowMs(sec * 1000));
+    w.on("pause", () => setNowMs(w.getCurrentTime() * 1000));
     regions.on("region-updated", (r) => {
       const o = opts.current;
       let start = r.start * 1000;
@@ -132,6 +157,7 @@ export function WaveformCutter({
     w.on("play", () => setPlaying(true));
     w.on("pause", () => setPlaying(false));
     return () => {
+      stopVolume();
       setReady(false);
       opts.current.onMedia?.(null);
       w.destroy();
@@ -149,14 +175,40 @@ export function WaveformCutter({
     }
   }, [value.startMs, value.endMs]);
 
+  // Show the view: as many pixels per second as fit it across, scrolled to its start.
+  const shown = useRef<View>(view);
   useEffect(() => {
-    if (!ready) return;
+    const w = ws.current;
+    shown.current = view;
+    if (!ready || !w) return;
+    const width = w.getWidth();
+    const span = view.to - view.from;
+    if (width <= 0 || span <= 0) return;
     try {
-      ws.current?.zoom(zoom);
+      const pxPerSec = width / (span / 1000);
+      if (Math.abs((w.options.minPxPerSec ?? 0) - pxPerSec) > 0.01) w.zoom(pxPerSec);
+      if (Math.abs((w.getScroll() / Math.max(pxPerSec, 1)) * 1000 - view.from) > 5) w.setScrollTime(view.from / 1000);
     } catch {
       /* the audio is still loading: the next change zooms */
     }
-  }, [zoom, ready]);
+    if (rulerHead.current) {
+      const ms = w.getCurrentTime() * 1000;
+      rulerHead.current.style.display = ms >= view.from && ms <= view.to ? "" : "none";
+      rulerHead.current.style.left = `${((ms - view.from) / span) * 100}%`;
+    }
+  }, [view, ready]);
+  useWheelZoom(box, view, setView, lengthMs, MIN_SPAN);
+  // The ruler under the waveform: press and drag to move the playhead (the red line).
+  const scrub = useScrub(
+    (clientX, el) => {
+      const r = el.getBoundingClientRect();
+      return Math.min(Math.max(view.from + ((clientX - r.left) / r.width) * (view.to - view.from), 0), lengthMs);
+    },
+    (ms) => {
+      ws.current?.setTime(ms / 1000);
+      setNowMs(ms);
+    },
+  );
 
   // Space plays or pauses the part; ← / → jump 5 s (not while typing).
   useEffect(
@@ -166,7 +218,6 @@ export function WaveformCutter({
         (e) => {
           const w = ws.current;
           if (!w || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-          if ((e.target as HTMLInputElement | null)?.type === "range") return; // the zoom slider uses arrows
           e.preventDefault();
           const t = w.getCurrentTime() + (e.key === "ArrowLeft" ? -5 : 5);
           w.setTime(Math.min(Math.max(t, 0), w.getDuration() || t));
@@ -187,30 +238,51 @@ export function WaveformCutter({
     else r.play();
   }
 
+  const span = Math.max(view.to - view.from, 1);
+  const { step, ticks } = ticksIn(view);
+  const at = (ms: number) => `${((ms - view.from) / span) * 100}%`;
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative overflow-hidden rounded-lg border bg-card px-2 py-3">
-        {sections && sections.length > 0 && view && (
+      <div ref={box} className="relative overflow-hidden rounded-lg border bg-card px-2 pt-3 pb-1">
+        {sections && sections.length > 0 && ready && (
           <div className="mb-1.5 overflow-hidden">
-            <div style={{ width: `${(view.duration / Math.max(view.end - view.start, 0.001)) * 100}%`, transform: `translateX(-${(view.start / view.duration) * 100}%)` }}>
-              <SectionBar sections={sections} durationMs={view.duration * 1000} selected={value} onSection={onSection ? (i, e) => onSection(i, e.shiftKey) : undefined} />
+            <div style={{ width: `${(lengthMs / span) * 100}%`, transform: `translateX(-${(view.from / lengthMs) * 100}%)` }}>
+              <SectionBar sections={sections} durationMs={lengthMs} selected={value} onSection={onSection ? (i, e) => onSection(i, e.shiftKey) : undefined} />
             </div>
           </div>
         )}
         <div ref={container} aria-label="Song waveform. Drag the yellow area's edges to choose the part." />
+        {/* Ruler: press and drag to move the playhead. */}
+        <div className="relative mt-1 h-5 cursor-pointer touch-none overflow-hidden border-t text-[11px] tabular-nums text-muted-foreground select-none" {...scrub}>
+          {ready &&
+            ticks.map((ms) => (
+              <span key={ms} className="pointer-events-none absolute top-0 border-l pl-1" style={{ left: at(ms) }}>
+                {step < 1000 ? formatMs(ms).replace(/(\.\d)\d*$/, "$1") : formatMs(ms).split(".")[0]}
+              </span>
+            ))}
+          <span ref={rulerHead} className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-px bg-destructive" style={{ display: "none" }} aria-hidden />
+        </div>
         {!ready && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Loading the waveform…</p>}
       </div>
+      {ready && (
+        <>
+          <TimelineOverview view={view} onView={setView} lengthMs={lengthMs} minSpan={MIN_SPAN} marks={[value]} playheadMs={nowMs} />
+          <ZoomBar
+            view={view}
+            onView={setView}
+            lengthMs={lengthMs}
+            minSpan={MIN_SPAN}
+            aroundMs={nowMs}
+            fit={{ label: "Fit part", view: fitView(value, lengthMs, MIN_SPAN, 10_000) }}
+          />
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Button onClick={togglePlay} disabled={!ready} aria-label={playing ? "Pause" : "Play the part"}>
           {playing ? <Pause aria-hidden /> : <Play aria-hidden />} {playing ? "Pause" : "Play part"}
         </Button>
         <ToggleChip on={loop} onClick={() => setLoop(!loop)} icon={<Repeat className="size-4" aria-hidden />} label="Loop" />
         <ToggleChip on={snapOn} onClick={() => setSnapOn(!snapOn)} icon={<Magnet className="size-4" aria-hidden />} label="Snap to lines and beats" />
-        <label className="ml-auto flex items-center gap-2 text-muted-foreground">
-          <ZoomIn className="size-4" aria-hidden />
-          <span className="sr-only">Zoom</span>
-          <input type="range" min={0} max={120} step={10} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-28 accent-primary" />
-        </label>
       </div>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <div className="flex gap-1.5">

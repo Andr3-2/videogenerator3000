@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.1): one zoom on every timeline, drag the playhead, volume remembered
+
+- **Shared timeline view** (`timeline-view.ts`, tested; `timeline-zoom.tsx`: `useWheelZoom`, `ZoomBar`, `TimelineOverview`, `useScrub`) used by the trim editor, timing editor, lyric timeline (now one translated layer showing the view; the waveform canvas draws only the view) and the waveform cutter (WaveSurfer zoom + `setScrollTime` driven by the view, its scrollbar hidden). Bug found in Edge: the wheel listener was added while the lyric timeline still showed its skeleton, so Ctrl + wheel did nothing; `useWheelZoom` takes `ready`.
+- **Volume** (`volume.ts`, tested): saved by MediaControls and PlayerSurface, applied when a player appears (`applyVolume` keeps silent previews muted) and to plain media on `play` (document capture). WaveSurfer's audio isn't in the document, so the capture never saw it (found in Edge); it applies the saved volume itself. Checked: 0.3 survives a reload on the song page and plays at 0.3 in Generate clips.
+
 ## 9 Dec 2026 (v0.8.0): redesign phases 2–4: steps, karaoke line, song sections, align by sound
 
 - **Phase 2**: Generate clips steps (Song/Part/Captions/Clips, ordered `styleIds`), `KaraokeLine` and `LyricsInSelection` on `karaokeAt`/`coverage`/`linesIn` (`karaoke.test.ts`; `findLastIndex` so a held word doesn't win over the one being sung), `useMediaTarget` shared with `MediaControls`.

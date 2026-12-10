@@ -3,7 +3,7 @@
 import { Keyboard, Menu, PanelLeftClose, PanelLeftOpen, Rocket, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityTrace } from "@/components/shell/activity-trace";
 import { BandPicker } from "@/components/shell/band-picker";
 import { CommandPalette } from "@/components/shell/command-palette";
@@ -16,6 +16,7 @@ import { StatusEffects } from "@/components/shell/status-effects";
 import { UpdateNotice, VersionButton, VersionEffects } from "@/components/shell/version";
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { installVolumeMemory } from "@/lib/volume";
 
 // The frame around every page.
 // - Wide windows (≥ 1024 px): a full sidebar with icons and names, which can be folded to icons (remembered).
@@ -41,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Suspense>
       <Suspense>
         <ErrorDialog />
+        <VolumeMemory />
       </Suspense>
     </div>
   );
@@ -319,4 +321,10 @@ function MobileBar() {
       </dialog>
     </>
   );
+}
+
+/** Every player starts at the volume chosen last (src/lib/volume.ts). */
+function VolumeMemory() {
+  useEffect(() => installVolumeMemory(), []);
+  return null;
 }

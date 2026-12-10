@@ -4,6 +4,7 @@ import { Pause, Play, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from "luc
 import { useEffect, useRef, useState } from "react";
 import { mediaControl, type MediaTarget } from "@/lib/media-target";
 import { useMediaTarget } from "@/lib/use-media-target";
+import { onVolumeSaved, savedVolume, saveVolume } from "@/lib/volume";
 import { cn, formatMs } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -68,9 +69,14 @@ export function MediaControls({
     };
     const stop = m.listen(onEvent);
     raf = requestAnimationFrame(loop);
+    // The volume chosen last time (on any player), and again when it's changed on another one.
+    const saved = savedVolume();
+    if (saved !== null) m.applyVolume(saved);
+    const stopVolume = onVolumeSaved((v) => m.applyVolume(v));
     return () => {
       cancelAnimationFrame(raf);
       stop();
+      stopVolume();
     };
   }, [el, durationMs]);
 
@@ -95,6 +101,7 @@ export function MediaControls({
     if (v > 0) unmuted.current = v;
     setLevel(v);
     control()?.setVolume(v);
+    saveVolume(v);
   };
   const VolumeIcon = level === 0 ? VolumeX : level < 0.5 ? Volume1 : Volume2;
 

@@ -22,7 +22,15 @@ const SECTIONS: { title: string; rows: [string[], string][] }[] = [
     rows: [
       [["Space"], "Play or pause (a click on the video does too)"],
       [["←", "→"], "Previous or next video when there are arrows, otherwise back or forward 5 s"],
-      [["Scroll"], "Volume up or down, with the pointer over the player"],
+      [["Scroll"], "Volume up or down, with the pointer over the player (remembered for every player)"],
+    ],
+  },
+  {
+    title: "Timelines (Generate clips, Generate video, song timing, clip trimming)",
+    rows: [
+      [["MOD", "Scroll"], "Zoom in or out around the pointer (or pinch)"],
+      [["Scroll"], "Move along the timeline"],
+      [["Drag"], "On the ruler or an empty track: move the playhead (the red line)"],
     ],
   },
   {

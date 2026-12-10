@@ -1,48 +1,36 @@
 "use client";
 
-import { Flag, FlagOff, Maximize2, Pause, Play, Scan, ZoomIn, ZoomOut } from "lucide-react";
+import { Flag, FlagOff, Pause, Play } from "lucide-react";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
+import { fitView, ticksIn, type View } from "@/lib/timeline-view";
 import { CLIP_MAX_MS, CLIP_MIN_MS } from "@/lib/clip-framing";
 import { cn, formatMs } from "@/lib/utils";
 
 export type Trim = { start: number; end: number };
-type View = { from: number; to: number };
 
 const t = (ms: number) => formatMs(ms).replace(/(\.\d)\d*$/, "$1"); // 0:12.4
 const MIN_SPAN = 2000; // most zoomed in: 2 s across the timeline
 
 /** A view of the timeline around the part: the part takes about a third of it (at least 20 s shown). */
-function fitView(v: Trim, lengthMs: number): View {
-  const span = Math.min(Math.max((v.end - v.start) * 3, 20_000), lengthMs);
-  return clampView((v.start + v.end) / 2 - span / 2, span, lengthMs);
-}
-function clampView(from: number, span: number, lengthMs: number): View {
-  const s = Math.min(Math.max(span, Math.min(MIN_SPAN, lengthMs)), lengthMs);
-  const f = Math.min(Math.max(from, 0), lengthMs - s);
-  return { from: f, to: f + s };
-}
-/** Tick spacing that gives about 6 labels across the view. */
-function tickStep(span: number) {
-  const steps = [250, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000];
-  return steps.find((s) => span / s <= 7) ?? 600_000;
-}
+const fitPart = (v: Trim, lengthMs: number) => fitView({ startMs: v.start, endMs: v.end }, lengthMs, MIN_SPAN);
 
 /**
  * Choose the part of the clip's original it uses. The timeline is zoomed in around the part: − / + or Ctrl + wheel
  * zoom (around the pointer), the wheel scrolls along, and the bar under it shows the whole video and the window you're
- * looking at (drag it to move). Drag the two handles, or focus one and use ← / → (Shift for 1 s), or play and press
+ * looking at (drag it to move): the same on every timeline (src/components/timeline-zoom.tsx). Press and drag on the
+ * timeline to move the playhead (the red line). Drag the two handles, or focus one and use ← / → (Shift for 1 s), or play and press
  * "Start here" / "End here". The part loops while playing. Between 0.5 and 60 seconds.
  */
 export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: string; lengthMs: number; value: Trim; onChange: (v: Trim) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   usePauseWhenHidden(video);
   const track = useRef<HTMLDivElement>(null);
-  const overview = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(value.start);
   const [playing, setPlaying] = useState(false);
-  const [view, setView] = useState<View>(() => fitView(value, lengthMs));
+  const [view, setView] = useState<View>(() => fitPart(value, lengthMs));
   const latest = useRef({ value, view });
   useEffect(() => {
     latest.current = { value, view };
@@ -80,28 +68,7 @@ export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: stri
     };
   }, []);
 
-  // Wheel over the timeline: Ctrl/⌘ (or a pinch) zooms around the pointer, otherwise it scrolls along.
-  // A non-passive listener, so the page and the dialog don't scroll instead.
-  useEffect(() => {
-    const el = track.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const { view: v } = latest.current;
-      const span = v.to - v.from;
-      const r = el.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) {
-        const at = v.from + ((e.clientX - r.left) / r.width) * span;
-        const next = span * Math.pow(1.0015, e.deltaY);
-        setView(clampView(at - (at - v.from) * (next / span), next, lengthMs));
-      } else {
-        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        setView(clampView(v.from + (d / r.width) * span, span, lengthMs));
-      }
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [lengthMs]);
+  useWheelZoom(track, view, setView, lengthMs, MIN_SPAN);
 
   /** Apply a new start or end, keeping 0.5–60 s: the other end follows when needed. */
   function set(edge: "start" | "end", ms: number) {
@@ -125,16 +92,18 @@ export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: stri
 
   const span = view.to - view.from;
   const x = (ms: number) => `${((ms - view.from) / span) * 100}%`;
-  const zoomBy = (k: number) => {
-    const mid = now >= view.from && now <= view.to ? now : (value.start + value.end) / 2;
-    const next = span * k;
-    setView(clampView(mid - (mid - view.from) * (next / span), next, lengthMs));
-  };
-  const step = tickStep(span);
-  const ticks: number[] = [];
-  for (let ms = Math.ceil(view.from / step) * step; ms <= view.to; ms += step) ticks.push(ms);
+  const { step, ticks } = ticksIn(view);
   const length = value.end - value.start;
-  const whole = span >= lengthMs - 1;
+  const scrub = useScrub(
+    (clientX, el) => {
+      const r = el.getBoundingClientRect();
+      return Math.min(Math.max(view.from + ((clientX - r.left) / r.width) * span, 0), lengthMs);
+    },
+    (ms) => {
+      if (video.current) video.current.currentTime = ms / 1000;
+      setNow(ms);
+    },
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -150,16 +119,12 @@ export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: stri
         onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play() : e.currentTarget.pause())}
       />
 
-      {/* Zoomed timeline: click to look there; the kept part is highlighted. */}
+      {/* Zoomed timeline: press and drag to move the playhead; the kept part is highlighted. */}
       <div className="flex flex-col gap-1">
         <div
           ref={track}
           className="relative h-12 cursor-pointer touch-none select-none overflow-hidden rounded-md bg-secondary"
-          onPointerDown={(e) => {
-            const el = video.current;
-            const r = e.currentTarget.getBoundingClientRect();
-            if (el) el.currentTime = Math.min(Math.max(view.from + ((e.clientX - r.left) / r.width) * span, 0), lengthMs) / 1000;
-          }}
+          {...scrub}
         >
           {ticks.map((ms) => (
             <div key={ms} className="pointer-events-none absolute inset-y-0 border-l border-foreground/10" style={{ left: x(ms) }} aria-hidden />
@@ -169,7 +134,7 @@ export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: stri
             style={{ left: x(value.start), width: `${(length / span) * 100}%` }}
           />
           {now >= view.from && now <= view.to && (
-            <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-destructive" style={{ left: x(now) }} aria-hidden />
+            <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-px bg-destructive" style={{ left: x(now) }} aria-hidden />
           )}
           <Handle label="Start" at={value.start} view={view} lengthMs={lengthMs} track={track} onSet={(ms) => set("start", ms)} />
           <Handle label="End" at={value.end} view={view} lengthMs={lengthMs} track={track} onSet={(ms) => set("end", ms)} />
@@ -183,30 +148,7 @@ export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: stri
         </div>
 
         {/* The whole video: where the part is, and the window shown above (drag it, or click to jump). */}
-        <div
-          ref={overview}
-          className="relative mt-1 h-3 cursor-pointer touch-none rounded-full bg-secondary"
-          title="The whole video: drag the window to move along"
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            const r = e.currentTarget.getBoundingClientRect();
-            setView(clampView(((e.clientX - r.left) / r.width) * lengthMs - span / 2, span, lengthMs));
-          }}
-          onPointerMove={(e) => {
-            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-            const r = e.currentTarget.getBoundingClientRect();
-            setView(clampView(((e.clientX - r.left) / r.width) * lengthMs - span / 2, span, lengthMs));
-          }}
-        >
-          <div
-            className="absolute inset-y-0 rounded-full bg-primary"
-            style={{ left: `${(value.start / lengthMs) * 100}%`, width: `max(3px, ${(length / lengthMs) * 100}%)` }}
-          />
-          <div
-            className="absolute -inset-y-0.5 rounded-full border-2 border-foreground/50 bg-foreground/5"
-            style={{ left: `${(view.from / lengthMs) * 100}%`, width: `max(8px, ${(span / lengthMs) * 100}%)` }}
-          />
-        </div>
+        <TimelineOverview view={view} onView={setView} lengthMs={lengthMs} minSpan={MIN_SPAN} marks={[{ startMs: value.start, endMs: value.end }]} playheadMs={now} className="mt-1" />
         <div className="flex justify-between text-[11px] tabular-nums text-muted-foreground">
           <span>0:00</span>
           <span>{t(lengthMs)}</span>
@@ -228,21 +170,7 @@ export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: stri
           {length >= CLIP_MAX_MS && " (the most a clip can be)"}
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-        <Button variant="ghost" size="sm" onClick={() => zoomBy(0.5)} disabled={span <= MIN_SPAN} aria-label="Zoom in">
-          <ZoomIn aria-hidden />
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => zoomBy(2)} disabled={whole} aria-label="Zoom out">
-          <ZoomOut aria-hidden />
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setView(fitView(value, lengthMs))}>
-          <Scan aria-hidden /> Fit part
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => setView({ from: 0, to: lengthMs })} disabled={whole}>
-          <Maximize2 aria-hidden /> Whole video
-        </Button>
-        <span className="ml-auto">Showing {t(span)} · Ctrl + wheel to zoom, wheel to scroll</span>
-      </div>
+      <ZoomBar view={view} onView={setView} lengthMs={lengthMs} minSpan={MIN_SPAN} aroundMs={now} fit={{ label: "Fit part", view: fitPart(value, lengthMs) }} wholeLabel="Whole video" />
     </div>
   );
 }

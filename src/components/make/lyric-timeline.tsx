@@ -1,7 +1,7 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
-import { AudioLines, Magnet, Minus, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from "lucide-react";
+import { AudioLines, Magnet, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLoadedFont } from "@/components/captions/caption-preview";
 import { KaraokeLine, LyricsInSelection } from "@/components/karaoke-line";
@@ -11,6 +11,8 @@ import { coverage, lyricLines } from "@/lib/karaoke";
 import { SectionBar } from "@/components/section-bar";
 import type { SongSection } from "@/lib/song-sections";
 import { PlayerSurface } from "@/components/player-surface";
+import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
+import { fitView, follow, type View } from "@/lib/timeline-view";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
@@ -49,7 +51,8 @@ type Line = { lineIndex: number; startMs: number; endMs: number; text: string };
 type Selection = { kind: "piece"; index: number } | { kind: "line"; lineIndex: number } | null;
 
 const FRAME_MS = 1000 / FRAME.fps;
-const ZOOMS = [1, 2, 4, 8, 16];
+/** The closest zoom: 5 s across the timeline. */
+const MIN_SPAN = 5000;
 /** Piece colours, in turn (soft shades that dark mode remaps). */
 const PIECE_TINT = [
   "bg-sky-200 border-sky-700 text-sky-950",
@@ -90,7 +93,7 @@ export function LyricTimeline({
   const [savingTiming, setSavingTiming] = useState(false);
   const peaks = useSongPeaks(song.id, "song");
   const [selection, setSelection] = useState<Selection>(null);
-  const [zoom, setZoom] = useState(1);
+  const [view, setView] = useState<View>({ from: 0, to: songMs });
   const [snap, setSnap] = useState(true);
   const [moveFollowing, setMoveFollowing] = useState(true);
 
@@ -169,8 +172,12 @@ export function LyricTimeline({
     setViewW(el.clientWidth);
     return () => ro.disconnect();
   }, [ready]);
-  const contentW = Math.max(viewW * zoom, 1);
-  const pxPerMs = contentW / songMs;
+  // The whole song is laid out at the view's scale and slid left, so only the view shows (the same zoom as every
+  // timeline: timeline-zoom.tsx).
+  const span = Math.max(view.to - view.from, 1);
+  const pxPerMs = Math.max(viewW, 1) / span;
+  const contentW = songMs * pxPerMs;
+  useWheelZoom(scroller, view, setView, songMs, MIN_SPAN, ready);
   const x = (ms: number) => ms * pxPerMs;
   const step = [1, 2, 5, 10, 15, 30, 60, 120].find((s) => s * 1000 * pxPerMs >= 70) ?? 120;
   /** Move the playhead's line and time to where the player is, and keep it in view while playing. */
@@ -179,8 +186,10 @@ export function LyricTimeline({
     const px = x(ms);
     if (playheadLine.current) playheadLine.current.style.left = `${px}px`;
     if (playheadTime.current) playheadTime.current.textContent = formatMs(ms);
-    const el = scroller.current;
-    if (el && playerRef.current?.isPlaying() && (px < el.scrollLeft || px > el.scrollLeft + el.clientWidth - 40)) el.scrollLeft = px - el.clientWidth * 0.2;
+    if (playerRef.current?.isPlaying()) {
+      const next = follow(view, ms, songMs, MIN_SPAN);
+      if (next !== view) setView(next);
+    }
   });
   // Again after each redraw (zoom, a new start, the line drawn for the first time).
   useLayoutEffect(() => placePlayhead());
@@ -216,7 +225,14 @@ export function LyricTimeline({
     playerRef.current?.play();
   }
 
-  const msAt = (e: React.PointerEvent | React.MouseEvent, el: HTMLElement) => (e.clientX - el.getBoundingClientRect().left) / pxPerMs;
+  /** Press and drag on the ruler or a track: the playhead (the red line) follows the pointer. */
+  const msAtX = (clientX: number, el: HTMLElement) => (clientX - el.getBoundingClientRect().left) / pxPerMs;
+  const scrub = useScrub(msAtX, seek);
+  const scrubVideo = useScrub(msAtX, seek, () => {
+    setSelection(null);
+    return true;
+  });
+  const scrubLyrics = useScrub(msAtX, seek, (e) => e.target === e.currentTarget);
 
   // ---------- Dragging pieces ----------
   const drag = useRef<{ kind: "move" | "start" | "end"; index: number; x0: number; before: LyricDraft; moved: boolean } | null>(null);
@@ -505,15 +521,6 @@ export function LyricTimeline({
           <Button size="icon" variant="ghost" className="size-8" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}>
             <Redo2 aria-hidden />
           </Button>
-          <span className="ml-auto flex items-center gap-1.5">
-            <Button size="icon" variant="outline" className="size-8" aria-label="Zoom out" disabled={zoom === ZOOMS[0]} onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])}>
-              <Minus aria-hidden />
-            </Button>
-            <span className="w-8 text-center text-xs tabular-nums text-muted-foreground">{zoom}×</span>
-            <Button size="icon" variant="outline" className="size-8" aria-label="Zoom in" disabled={zoom === ZOOMS.at(-1)} onClick={() => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])}>
-              <Plus aria-hidden />
-            </Button>
-          </span>
         </div>
 
         {alignError && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{alignError}</p>}
@@ -527,16 +534,16 @@ export function LyricTimeline({
             <span className="flex h-14 items-center">Song</span>
             <span className="flex h-9 items-center">Lyrics</span>
           </div>
-          <div ref={scroller} className="overflow-x-auto overflow-y-hidden pb-1">
+          <div ref={scroller} className="overflow-hidden pb-1">
             <div
               className="relative select-none"
-              style={{ width: contentW }}
+              style={{ width: contentW, transform: `translateX(${-view.from * pxPerMs}px)` }}
               onPointerMove={onDragMove}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
             >
-              {/* Ruler: click to move the playhead. */}
-              <div className="relative h-6 cursor-pointer text-[11px] tabular-nums text-muted-foreground" onClick={(e) => seek(msAt(e, e.currentTarget))}>
+              {/* Ruler: press and drag to move the playhead. */}
+              <div className="relative h-6 cursor-pointer touch-none text-[11px] tabular-nums text-muted-foreground" {...scrub}>
                 {Array.from({ length: Math.floor(songMs / 1000 / step) + 1 }, (_, i) => (
                   <span key={i} className="absolute top-0 border-l pl-1" style={{ left: x(i * step * 1000) }}>
                     {formatMs(i * step * 1000).split(".")[0]}
@@ -549,11 +556,8 @@ export function LyricTimeline({
               )}
               {/* Video track */}
               <div
-                className="relative h-14 border-y bg-secondary/40"
-                onClick={(e) => {
-                  seek(msAt(e, e.currentTarget));
-                  setSelection(null);
-                }}
+                className="relative h-14 touch-none border-y bg-secondary/40"
+                {...scrubVideo}
               >
                 {gaps.map((g) => (
                   <span
@@ -589,11 +593,11 @@ export function LyricTimeline({
                 ))}
               </div>
               {/* Song track */}
-              <div className="relative h-14 cursor-pointer border-b" onClick={(e) => seek(msAt(e, e.currentTarget))}>
-                <Waveform song={peaks} width={contentW} height={56} />
+              <div className="relative h-14 cursor-pointer touch-none border-b" {...scrub}>
+                <Waveform song={peaks} songMs={songMs} view={view} left={view.from * pxPerMs} width={viewW} height={56} />
               </div>
               {/* Lyrics track */}
-              <div className="relative h-9 cursor-pointer" onClick={(e) => seek(msAt(e, e.currentTarget))}>
+              <div className="relative h-9 cursor-pointer touch-none" {...scrubLyrics}>
                 {lines.map((l) => {
                   // Lines under the selected piece light up; a line the piece cuts off is dashed.
                   const under = sel ? coverage(l, sel.atMs, pieceEnd(sel)) : "out";
@@ -625,13 +629,36 @@ export function LyricTimeline({
               {/* Before the first piece and after the last: not in the video, shaded. */}
               <span className="pointer-events-none absolute top-6 bottom-0 left-0 bg-background/70" style={{ width: x(videoSpan?.startMs ?? songMs) }} />
               {videoSpan && <span className="pointer-events-none absolute top-6 right-0 bottom-0 bg-background/70" style={{ left: x(videoSpan.endMs) }} />}
-              <span ref={playheadLine} className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-foreground" />
+              <span ref={playheadLine} className="pointer-events-none absolute top-0 bottom-0 w-0.5 -translate-x-px bg-destructive" />
             </div>
           </div>
         </div>
+        <TimelineOverview
+          view={view}
+          onView={setView}
+          lengthMs={songMs}
+          minSpan={MIN_SPAN}
+          marks={pieces.map((p) => ({ startMs: p.atMs, endMs: pieceEnd(p) }))}
+          playheadMs={playheadMs}
+          className="ml-[72px]"
+        />
+        <ZoomBar
+          view={view}
+          onView={setView}
+          lengthMs={songMs}
+          minSpan={MIN_SPAN}
+          aroundMs={playheadMs}
+          fit={
+            sel
+              ? { label: "Fit piece", view: fitView({ startMs: sel.atMs, endMs: pieceEnd(sel) }, songMs, MIN_SPAN, 10_000) }
+              : videoSpan
+                ? { label: "Fit video", view: fitView(videoSpan, songMs, MIN_SPAN, 10_000) }
+                : null
+          }
+        />
         <KaraokeLine lines={lyric} target={playerRef} offsetMs={startMs} durationMs={durationMs} className="border-t pt-3" />
         <p className="text-xs text-muted-foreground">
-          Drag a piece to move it in the song, its edges to trim it. Click the ruler or a track to move the playhead. The video runs from the first piece to the last; the shaded ends are left out.
+          Drag a piece to move it in the song, its edges to trim it. Press and drag on the ruler or a track to move the playhead. The video runs from the first piece to the last; the shaded ends are left out.
         </p>
       </div>
     </div>
@@ -750,7 +777,22 @@ function FootageStrip({ pieces, footageMs, selected, onSelect }: { pieces: Lyric
 }
 
 /** The song's loudness (from the server, useSongPeaks), drawn for the timeline's width. */
-function Waveform({ song, width, height }: { song: SongPeaks | null | "missing"; width: number; height: number }) {
+function Waveform({
+  song,
+  songMs,
+  view,
+  left,
+  width,
+  height,
+}: {
+  song: SongPeaks | null | "missing";
+  songMs: number;
+  /** Only the part in view is drawn (a whole song zoomed in would be too wide for a canvas), at `left`. */
+  view: View;
+  left: number;
+  width: number;
+  height: number;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [theme, setTheme] = useState(0);
   useEffect(() => subscribeTheme(() => setTheme((n) => n + 1)), []);
@@ -767,19 +809,20 @@ function Waveform({ song, width, height }: { song: SongPeaks | null | "missing";
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.fillStyle = cssVar("--muted-foreground") || "#71717a";
     const mid = c.height / 2;
-    const perPx = peaks.length / w;
+    const first = (view.from / songMs) * peaks.length;
+    const perPx = (((view.to - view.from) / songMs) * peaks.length) / w;
     for (let px = 0; px < w; px++) {
       let m = 0;
-      const from = Math.floor(px * perPx);
-      const to = Math.max(Math.floor((px + 1) * perPx), from + 1);
+      const from = Math.floor(first + px * perPx);
+      const to = Math.max(Math.floor(first + (px + 1) * perPx), from + 1);
       for (let i = from; i < to && i < peaks.length; i++) m = Math.max(m, peaks[i]);
       const h = Math.max(m * mid * 0.95, 0.5);
       ctx.fillRect(px, mid - h, 1, h * 2);
     }
-  }, [peaks, width, height, theme]);
+  }, [peaks, width, height, theme, view.from, view.to, songMs]);
   if (song === "missing") return <span className="absolute inset-0 grid place-items-center text-xs text-muted-foreground">The song&apos;s waveform isn&apos;t available.</span>;
   if (!peaks) return <Skeleton className="absolute inset-1 rounded-sm" />;
-  return <canvas ref={canvas} className="absolute inset-0" style={{ width, height }} aria-hidden />;
+  return <canvas ref={canvas} className="pointer-events-none absolute top-0" style={{ left, width, height }} aria-hidden />;
 }
 
 /** The song's timed words (editable here: lines can be nudged) and its sections. */

@@ -48,6 +48,11 @@ export function mediaControl(t: MediaTarget | null, durationMs?: number) {
         t.volume = v;
         t.muted = v <= 0;
       },
+      /** The saved volume, for a player that appears: a silent preview (muted) stays muted. */
+      applyVolume: (v: number) => {
+        t.volume = v;
+        if (v <= 0) t.muted = true;
+      },
       /** Calls `cb` whenever it plays, pauses, seeks or learns its length. Returns a cleanup. */
       listen: (cb: () => void) => {
         const names = ["play", "playing", "pause", "seeked", "ended", "durationchange", "loadedmetadata", "timeupdate", "volumechange"];
@@ -72,6 +77,10 @@ export function mediaControl(t: MediaTarget | null, durationMs?: number) {
       t.setVolume(v);
       if (v > 0) t.unmute();
       else t.mute();
+    },
+    applyVolume: (v: number) => {
+      t.setVolume(v);
+      if (v <= 0) t.mute();
     },
     listen: (cb: () => void) => {
       const names = ["play", "pause", "seeked", "ended", "frameupdate", "volumechange", "mutechange"] as const;

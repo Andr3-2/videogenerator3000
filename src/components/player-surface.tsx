@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { mediaControl, type MediaTarget } from "@/lib/media-target";
+import { saveVolume } from "@/lib/volume";
 import { cn } from "@/lib/utils";
 
 type Target = MediaTarget;
@@ -135,6 +136,7 @@ export function PlayerSurface({
       const step = e.deltaY < 0 ? 0.05 : -0.05;
       const v = Math.round(Math.min(Math.max(m.getVolume() + step, 0), 1) * 100) / 100;
       m.setVolume(v);
+      saveVolume(v);
       setHint({ kind: "volume", value: v, at: Date.now() });
     };
     el.addEventListener("wheel", onWheel, { passive: false });

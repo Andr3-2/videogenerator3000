@@ -16,12 +16,12 @@ import {
   Undo2,
   Wand2,
   ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Segmented } from "@/components/captions/controls";
 import { isTypingTarget } from "@/components/shell/events";
 import { Button } from "@/components/ui/button";
+import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
@@ -261,39 +261,21 @@ export function TimingEditor({
     }
   }, [peaks, view, span]);
 
-  // Wheel on the timeline: Ctrl/⌘ zooms around the pointer, otherwise scrolls along. A trackpad sends a hundred
-  // events a second: they add up here and the view changes once per frame.
-  useEffect(() => {
-    const el = track.current;
-    if (!el) return;
-    let pending: View | null = null;
-    let raf = 0;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const v = pending ?? latest.current.view;
-      const s = v.to - v.from;
+  // Wheel on the timeline: the same zoom and scroll as every timeline (timeline-zoom.tsx).
+  useWheelZoom(track, view, setView, lengthMs, MIN_SPAN);
+  // Presses on the timeline itself (not a word or the line bar) move the playhead; dragging keeps moving it.
+  const scrub = useScrub(
+    (clientX, el) => {
       const r = el.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) {
-        const at = v.from + ((e.clientX - r.left) / r.width) * s;
-        const next = s * Math.pow(1.0015, e.deltaY);
-        pending = clampView(at - (at - v.from) * (next / s), next, lengthMs);
-      } else {
-        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        pending = clampView(v.from + (d / r.width) * s, s, lengthMs);
-      }
-      if (!raf)
-        raf = requestAnimationFrame(() => {
-          raf = 0;
-          if (pending) setView(pending);
-          pending = null;
-        });
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => {
-      cancelAnimationFrame(raf);
-      el.removeEventListener("wheel", onWheel);
-    };
-  }, [lengthMs]);
+      return Math.min(Math.max(view.from + ((clientX - r.left) / r.width) * span, 0), lengthMs);
+    },
+    (ms) => audio.current && seek(audio.current, ms),
+    (e) => {
+      const hit = e.target === e.currentTarget || !!(e.target as HTMLElement).dataset.lane;
+      if (hit) setSelected(null);
+      return hit;
+    },
+  );
 
   function playLine() {
     const el = audio.current;
@@ -557,13 +539,7 @@ export function TimingEditor({
           <div
             ref={track}
             className="relative h-44 cursor-pointer touch-none select-none overflow-hidden rounded-md border bg-secondary/40"
-            onPointerDown={(e) => {
-              if (e.target !== e.currentTarget && !(e.target as HTMLElement).dataset.lane) return;
-              const r = e.currentTarget.getBoundingClientRect();
-              const ms = view.from + ((e.clientX - r.left) / r.width) * span;
-              if (audio.current) seek(audio.current, Math.min(ms, lengthMs));
-              setSelected(null);
-            }}
+            {...scrub}
           >
             {peaks === null ? (
               <Skeleton className="absolute inset-x-0 top-2 h-16 rounded-none" />
@@ -676,21 +652,27 @@ export function TimingEditor({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-            <Button variant="ghost" size="sm" aria-label="Zoom in" onClick={() => setView(clampView(view.from + span / 4, span / 2, lengthMs))}>
-              <ZoomIn aria-hidden />
-            </Button>
-            <Button variant="ghost" size="sm" aria-label="Zoom out" onClick={() => setView(clampView(view.from - span / 2, span * 2, lengthMs))}>
-              <ZoomOut aria-hidden />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setView(lineView(lineWords, lengthMs))}>
-              Fit line
-            </Button>
-            <span className="ml-auto">
-              {t(view.from)}–{t(view.to)} · line bar: drag to move, edges to stretch, ←/→ 10 ms, Shift 5 s, Ctrl next to a neighbour · drag a word or its edges
-              (Shift on an edge squeezes the next word) · ←/→ nudge, Ctrl start, Alt end · double-click zoom · Ctrl + wheel zoom
-            </span>
-          </div>
+          <TimelineOverview
+            view={view}
+            onView={setView}
+            lengthMs={lengthMs}
+            minSpan={MIN_SPAN}
+            marks={lineWords.length ? [{ startMs: lineWords[0].startMs, endMs: lineWords[lineWords.length - 1].endMs }] : []}
+          />
+          <ZoomBar
+            view={view}
+            onView={setView}
+            lengthMs={lengthMs}
+            minSpan={MIN_SPAN}
+            aroundMs={audio.current ? audio.current.currentTime * 1000 : undefined}
+            fit={{ label: "Fit line", view: lineView(lineWords, lengthMs) }}
+            hint={
+              <>
+                line bar: drag to move, edges to stretch, ←/→ 10 ms, Shift 5 s, Ctrl next to a neighbour · drag a word or its edges (Shift on an edge squeezes the
+                next word) · ←/→ nudge, Ctrl start, Alt end · double-click a word to zoom to it
+              </>
+            }
+          />
 
           {realign && realign.lineIndex === line && realign.status === "failed" && (
             <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">Re-align didn&apos;t work: {realign.error}</p>

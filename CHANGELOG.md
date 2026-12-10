@@ -4,6 +4,16 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.1 — 2026-12-10
+
+### New
+- Drag the red line: press and drag on a timeline's ruler or an empty track and the playhead follows.
+- The volume is remembered: set it once on any player and every player uses it, also after a reload.
+
+### Changed
+- Every timeline zooms the same way (Generate clips, Generate video, song timing, clip trimming): Ctrl + wheel zooms around the pointer, the wheel scrolls, and the bar under it has zoom in/out, Fit, Whole and a strip showing where you are in the song.
+- Generate clips has a time ruler under the waveform.
+
 ## 0.8.0 — 2026-12-09
 
 ### New
