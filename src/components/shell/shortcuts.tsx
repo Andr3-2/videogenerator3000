@@ -38,6 +38,13 @@ const SECTIONS: { title: string; rows: [string[], string][] }[] = [
     ],
   },
   {
+    title: "Generate steps (picking a song, video or caption style)",
+    rows: [
+      [["Space"], "Preview the picked one (or the card with the focus) in a player; Space again plays or pauses"],
+      [["Enter"], "Pick the card with the focus; Next (top right) moves on"],
+    ],
+  },
+  {
     title: "Song page, Make page and caption designer",
     rows: [
       [["Space"], "Play or pause the song"],

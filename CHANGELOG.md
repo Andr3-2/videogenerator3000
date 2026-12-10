@@ -4,6 +4,20 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.9.0 — 2026-12-10
+
+### New
+- Picking a video in Generate video: the cards play when you point at them, and Space (or the eye on a card) opens the picked video in a player with sound. Songs can be listened to the same way before picking them.
+- Align by sound finds where the song starts and ends in a video filmed with a camera, leaves out the talking and noise around it, and places each take when there are several. It says where it found the song and how much of it.
+
+### Changed
+- Back and Next sit at the top right of every Generate step, next to the search. Picking something no longer jumps to the next step: press Next when you're ready.
+- Align by sound lines the song up to well under a millisecond, and keeps a live band in time even when it drifts from the recording.
+- The app is smoother: lyrics following along, the timing editor and Generate clips do much less work while playing, and lists that refresh on their own only redraw when something changed.
+
+### Fixed
+- "Build settings are not valid" when starting a video with many caption warnings or uneven times. If something is still wrong, the message now says which setting.
+
 ## 0.8.8 — 2026-12-10
 
 ### New

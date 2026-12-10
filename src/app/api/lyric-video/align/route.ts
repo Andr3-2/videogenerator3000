@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { alignEnvelopes, MIN_MATCHED, onsetEnvelope, pieceFromOffset } from "@/lib/audio-align";
+import { FRAMES_PER_SECOND, findSegments, MIN_FOUND_S, onsetEnvelope, piecesFromSegments, refineOffset } from "@/lib/audio-align";
 import { safeDataPath } from "@/lib/storage";
 
 const RATE = 8000; // plenty to hear where notes start, and quick to decode
@@ -30,8 +30,9 @@ function decode(file: string): Promise<Float32Array> {
   });
 }
 
-// Generate video: line the footage up with the song by the video's own sound (when its soundtrack is the song). Answers
-// where the video's start falls in the song and the footage piece that puts it there, or why it couldn't.
+// Generate video: line the footage up with the song by the video's own sound (when its soundtrack is the song, e.g. it
+// was filmed while the song played). Answers the footage pieces: the stretches of the video where the song plays, each
+// put where it is in the song (src/lib/audio-align.ts), or why it couldn't.
 export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Choose a video and a song first." }, { status: 400 });
@@ -53,15 +54,30 @@ export async function POST(request: Request) {
     throw err;
   }
   const footageMs = clip.originalDurationMs ?? clip.durationMs ?? Math.round((video.length / RATE) * 1000);
-  const result = alignEnvelopes(onsetEnvelope(audio, RATE), onsetEnvelope(video, RATE));
-  if (!result) return Response.json({ error: "This video is silent, so there's nothing to line up with." }, { status: 422 });
-  const percent = Math.round(result.matched * 100);
-  if (result.matched < MIN_MATCHED)
+  const found = findSegments(onsetEnvelope(audio, RATE), onsetEnvelope(video, RATE));
+  if (!found) return Response.json({ error: "This video is silent, so there's nothing to line up with." }, { status: 422 });
+  const perFrame = RATE / FRAMES_PER_SECOND;
+  // Each stretch's offset to under a millisecond, from the raw sound in its middle.
+  const segments = found.segments.map((g) => {
+    const mid = Math.round(((g.start + g.end) / 2) * perFrame);
+    const at = Math.max(Math.round(g.start * perFrame), mid - 2 * RATE);
+    const offset = refineOffset(audio, video, RATE, g.offset * perFrame, at);
+    return { startMs: (g.start / FRAMES_PER_SECOND) * 1000, endMs: (g.end / FRAMES_PER_SECOND) * 1000, offsetMs: (offset / RATE) * 1000 };
+  });
+  const foundMs = segments.reduce((n, g) => n + g.endMs - g.startMs, 0);
+  if (foundMs < MIN_FOUND_S * 1000)
     return Response.json(
-      { error: `Couldn't find the song in this video's sound (only ${percent}% of it matched). Line it up by hand on the timeline.`, matched: result.matched },
+      { error: `Couldn't find the song in this video's sound (${Math.round(found.matched * 100)}% of it matched). Line it up by hand on the timeline.`, matched: found.matched },
       { status: 422 },
     );
-  const piece = pieceFromOffset(result.offsetMs, song.durationMs, footageMs);
-  if (!piece) return Response.json({ error: "The video and the song hardly overlap at the matching place." }, { status: 422 });
-  return Response.json({ ...result, piece });
+  const pieces = piecesFromSegments(segments, song.durationMs, footageMs);
+  if (!pieces.length) return Response.json({ error: "The video and the song hardly overlap at the matching place." }, { status: 422 });
+  return Response.json({
+    pieces,
+    // Where the first stretch of the song starts in the video, and in the song.
+    videoStartMs: Math.round(segments[0].startMs),
+    songStartMs: pieces[0].atMs,
+    foundMs: Math.round(foundMs),
+    matched: found.matched,
+  });
 }

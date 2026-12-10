@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, Clapperboard, Film, Music, SlidersHorizontal, Type } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Film, Music, SlidersHorizontal, Type } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,6 +19,8 @@ import { AssetPicker } from "@/components/asset-picker";
 import { sampleWords } from "@/remotion/timeline";
 import { LyricTimeline, type LyricDraft } from "./lyric-timeline";
 import { SongPicker, type PickableSong } from "./song-picker";
+import { HoverVideoThumb, VideoPickPreview } from "./pick-previews";
+import { StepNav } from "./step-nav";
 
 // Make a lyric video (src/lib/lyric-video.ts), one step at a time: 1. a video from the library (pieces cut from a
 // source aren't listed: their source is, with their tags), found by name or tag, 2. a song, 3. a caption style,
@@ -143,6 +145,23 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
     router.push(`/videos/${body.videoId}`);
   }
 
+  // Back / Next (Render on the last step), at the top right of every step.
+  const nav =
+    step === "timeline" ? (
+      <StepNav onBack={() => setStep(STEPS[index - 1].id)} hint={blocker}>
+        <Button onClick={render} disabled={!ready || starting}>
+          {starting ? <Spinner aria-hidden /> : <Clapperboard aria-hidden />} Render lyric video
+        </Button>
+      </StepNav>
+    ) : (
+      <StepNav
+        onBack={index > 0 ? () => setStep(STEPS[index - 1].id) : undefined}
+        onNext={() => setStep(STEPS[index + 1].id)}
+        nextDisabled={!done[step]}
+        hint={done[step] ? null : blocker}
+      />
+    );
+
   const summary = [source?.name ?? (source ? "Untitled video" : null), song?.title, style?.name].filter(Boolean).join(" · ");
 
   return (
@@ -159,14 +178,7 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
               : summary || "One video from your library behind a song, cut and lined up with its lyrics."}
           </p>
         </div>
-        {step === "timeline" && (
-          <span className="flex flex-wrap items-center gap-2">
-            {blocker && <span className="text-sm text-muted-foreground">{blocker}</span>}
-            <Button onClick={render} disabled={!ready || starting}>
-              {starting ? <Spinner aria-hidden /> : <Clapperboard aria-hidden />} Render lyric video
-            </Button>
-          </span>
-        )}
+        {step === "timeline" && nav}
       </div>
 
       <ol className="flex flex-wrap gap-2 text-sm" aria-label="Steps">
@@ -195,22 +207,23 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
             {videos === null ? (
               <Loading />
             ) : videos.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+                <span>
                 No videos in the library yet.{" "}
                 <Link href="/library" className="underline underline-offset-2">
                   Add one in the Library
                 </Link>
                 .
+                </span>
+                {nav}
               </p>
             ) : (
               <VideoPicker
                 videos={videos}
                 moods={moods}
                 value={sourceId}
-                onChange={(id) => {
-                  setSourceId(id);
-                  setStep("song");
-                }}
+                onChange={setSourceId}
+                action={nav}
               />
             )}
           </Section>
@@ -224,10 +237,8 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
               <SongPicker
                 songs={songs}
                 value={songId}
-                onChange={(id) => {
-                  setSongId(id);
-                  setStep("style");
-                }}
+                onChange={setSongId}
+                action={nav}
               />
             )}
           </Section>
@@ -242,10 +253,8 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
                 styles={styles}
                 fonts={fonts}
                 value={styleId}
-                onChange={(id) => {
-                  setStyleId(id);
-                  setStep("timeline");
-                }}
+                onChange={setStyleId}
+                action={nav}
               />
             )}
           </Section>
@@ -271,23 +280,6 @@ export function LyricVideoMaker({ initialSource }: { initialSource: string | nul
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-        <Button variant="outline" onClick={() => setStep(STEPS[index - 1].id)} disabled={index === 0}>
-          <ArrowLeft aria-hidden /> Back
-        </Button>
-        {step === "timeline" ? (
-          <span className="flex flex-wrap items-center gap-2">
-            {blocker && <span className="text-sm text-muted-foreground">{blocker}</span>}
-            <Button onClick={render} disabled={!ready || starting}>
-              {starting ? <Spinner aria-hidden /> : <Clapperboard aria-hidden />} Render lyric video
-            </Button>
-          </span>
-        ) : (
-          <Button onClick={() => setStep(STEPS[index + 1].id)} disabled={!done[step]}>
-            Next <ArrowRight aria-hidden />
-          </Button>
-        )}
-      </div>
     </div>
   );
 }
@@ -304,7 +296,19 @@ function Section({ Icon, title, children }: { Icon: typeof Film; title: string; 
 }
 
 /** The library's videos, found by name or by tag (a source counts the tags of the pieces cut from it). */
-function VideoPicker({ videos, moods, value, onChange }: { videos: Clip[]; moods: Mood[]; value: string | null; onChange: (id: string) => void }) {
+function VideoPicker({
+  videos,
+  moods,
+  value,
+  onChange,
+  action,
+}: {
+  videos: Clip[];
+  moods: Mood[];
+  value: string | null;
+  onChange: (id: string) => void;
+  action: React.ReactNode;
+}) {
   const moodName = new Map(moods.map((m) => [m.id, m.name]));
   return (
     <AssetPicker
@@ -318,17 +322,13 @@ function VideoPicker({ videos, moods, value, onChange }: { videos: Clip[]; moods
             .map((t) => moodName.get(t))
             .filter(Boolean)
             .join(", ") || undefined,
-        thumb: (
-          <span className="relative block aspect-[9/16]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/clips/${v.id}/thumb?v=${v.version}`} alt="" className="absolute inset-0 size-full object-cover" />
-            <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[11px] tabular-nums text-white">{mmss(v.originalDurationMs ?? v.durationMs ?? 0)}</span>
-          </span>
-        ),
+        thumb: <HoverVideoThumb clipId={v.id} version={v.version} durationMs={v.originalDurationMs ?? v.durationMs ?? 0} />,
       }))}
       tags={moods}
       value={value ? [value] : []}
       onPick={onChange}
+      action={action}
+      preview={(item) => <VideoPickPreview clipId={item.id} />}
       minCard={120}
       empty="No videos in the library yet."
     />
@@ -337,7 +337,19 @@ function VideoPicker({ videos, moods, value, onChange }: { videos: Clip[]; moods
 
 const Loading = () => <div className="h-24 animate-pulse rounded-lg bg-secondary/60" aria-hidden />;
 
-function StylePicker({ styles, fonts, value, onChange }: { styles: Style[]; fonts: FontInfo[]; value: string | null; onChange: (id: string) => void }) {
+function StylePicker({
+  styles,
+  fonts,
+  value,
+  onChange,
+  action,
+}: {
+  styles: Style[];
+  fonts: FontInfo[];
+  value: string | null;
+  onChange: (id: string) => void;
+  action: React.ReactNode;
+}) {
   const words = useMemo(() => sampleWords(), []);
   return (
     <AssetPicker
@@ -349,6 +361,7 @@ function StylePicker({ styles, fonts, value, onChange }: { styles: Style[]; font
       }))}
       value={value ? [value] : []}
       onPick={onChange}
+      action={action}
       minCard={150}
       empty={
         <>

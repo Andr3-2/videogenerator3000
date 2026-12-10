@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MakeVideo, MAKE_STEP_LABELS } from "./make-video";
 import { SongPicker, type PickableSong } from "./song-picker";
 import { StepPill } from "./step-pill";
+import { StepNav } from "./step-nav";
 
 /** Generate clips: pick a song (step 1), then the song's steps (MakeVideo) with the song as a finished first step. */
 export function GenerateClips({ songId }: { songId: string | null }) {
@@ -18,6 +19,7 @@ export function GenerateClips({ songId }: { songId: string | null }) {
 function PickSong() {
   const router = useRouter();
   const [songs, setSongs] = useState<PickableSong[] | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     fetch("/api/songs")
@@ -53,7 +55,12 @@ function PickSong() {
             ))}
           </div>
         ) : (
-          <SongPicker songs={songs} value={null} onChange={(id) => router.push(`/make?song=${id}`)} />
+          <SongPicker
+            songs={songs}
+            value={picked}
+            onChange={setPicked}
+            action={<StepNav onNext={() => picked && router.push(`/make?song=${picked}`)} nextDisabled={!picked} hint={picked ? null : "Pick a song."} />}
+          />
         )}
       </section>
     </div>

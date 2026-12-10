@@ -18,6 +18,7 @@ import { useAppStatus } from "@/components/shell/status";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
+import { keepIfSame } from "@/lib/same-json";
 
 type Video = {
   id: string;
@@ -66,8 +67,12 @@ export function VideoView({ id }: { id: string }) {
   const load = useCallback(async () => {
     const [res, p] = await Promise.all([fetch(`/api/videos/${id}`), fetch(`/api/posts?videoId=${id}`)]);
     if (!res.ok) return setMissing(true);
-    setVideo(await res.json());
-    if (p.ok) setPosts(await p.json());
+    const fresh = await res.json();
+    setVideo((prev) => keepIfSame(prev, fresh));
+    if (p.ok) {
+      const freshPosts = await p.json();
+      setPosts((prev) => keepIfSame(prev, freshPosts));
+    }
   }, [id]);
 
   useEffect(() => {

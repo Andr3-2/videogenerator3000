@@ -42,6 +42,7 @@ export type AppStatus = {
 let current: AppStatus | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inFlight = false;
+let lastText = "";
 const listeners = new Set<() => void>();
 
 async function poll() {
@@ -52,8 +53,13 @@ async function poll() {
   try {
     const res = await fetch("/api/status", { cache: "no-store" });
     if (res.ok) {
-      current = await res.json();
-      listeners.forEach((l) => l());
+      // Only tell the app when something changed: every sidebar count and page using the status redraws otherwise.
+      const text = await res.text();
+      if (text !== lastText) {
+        lastText = text;
+        current = JSON.parse(text);
+        listeners.forEach((l) => l());
+      }
     }
   } catch {
     // the server is restarting; try again later

@@ -1,7 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
-import { z } from "zod";
 import { db, schema } from "@/db";
-import { BATCH_SIZES, planBatch } from "@/lib/batch";
+import { planBatch } from "@/lib/batch";
+import { parseBuildRequest, type BuildCut } from "@/lib/build-request";
 import { planCuts } from "@/lib/cut-plan";
 import { clipsWithMoods } from "@/lib/moods";
 import { enqueueRender } from "@/lib/queue";
@@ -9,47 +9,14 @@ import { enqueueRender } from "@/lib/queue";
 const MIN_MS = 3_000;
 const MAX_MS = 180_000;
 
-const Cut = z.object({ clipId: z.uuid(), fromMs: z.number().int().min(0), toMs: z.number().int().min(1), clipOffsetMs: z.number().int().min(0) });
-const Common = {
-  songId: z.uuid(),
-  partId: z.uuid().nullable(),
-  startMs: z.number().int().min(0),
-  endMs: z.number().int().min(1),
-  moodIds: z.array(z.uuid()).max(50).default([]),
-  pacing: z.enum(["steady", "smart", "energy"]).default("smart"),
-};
-const Build = z.discriminatedUnion("mode", [
-  z.object({
-    ...Common,
-    mode: z.literal("single"),
-    singleMode: z.enum(["auto", "step"]),
-    captionStyleId: z.uuid(),
-    overlayWarnings: z.array(z.string().max(300)).max(50).default([]),
-    // The plan the preview showed (from /api/builds/plan); planned again here if missing.
-    cuts: z.array(Cut).max(500).optional(),
-  }),
-  z.object({
-    ...Common,
-    mode: z.literal("batch"),
-    batchSize: z.union(BATCH_SIZES.map((n) => z.literal(n)) as [z.ZodLiteral<5>, z.ZodLiteral<10>, z.ZodLiteral<15>, z.ZodLiteral<20>]),
-    captionStyleIds: z.array(z.uuid()).min(1).max(20),
-    // Several saved parts: the videos take them in turn. Without it, the batch uses startMs-endMs.
-    parts: z
-      .array(z.object({ partId: z.uuid().nullable(), startMs: z.number().int().min(0), endMs: z.number().int().min(1) }))
-      .min(1)
-      .max(20)
-      .optional(),
-    // Measured in the browser for each part and style (it needs the fonts): "<part index>:<style id>" → warnings.
-    overlayWarnings: z.record(z.string(), z.array(z.string().max(300)).max(50)).default({}),
-  }),
-]);
-
 // Start a build: a single video (one render) or a batch of 5-20 different videos (rendered one after another).
 export async function POST(request: Request) {
-  const raw = await request.json().catch(() => null);
-  const parsed = Build.safeParse(raw && !raw.mode ? { ...raw, mode: "single" } : raw);
-  if (!parsed.success) return Response.json({ error: "Those build settings aren't valid." }, { status: 400 });
-  const b = parsed.data;
+  const parsed = parseBuildRequest(await request.json().catch(() => null));
+  if (!parsed.ok) {
+    console.warn(`[builds] refused: ${parsed.issues}`);
+    return Response.json({ error: parsed.error }, { status: 400 });
+  }
+  const b = parsed.value;
   const parts = b.mode === "batch" && b.parts?.length ? b.parts : [{ partId: b.partId, startMs: b.startMs, endMs: b.endMs }];
   if (parts.some((p) => p.endMs - p.startMs < MIN_MS || p.endMs - p.startMs > MAX_MS)) {
     return Response.json({ error: "Every part must be between 3 seconds and 3 minutes long." }, { status: 400 });
@@ -74,7 +41,7 @@ export async function POST(request: Request) {
   const downbeats = downbeatsOf(parts[0]);
 
   // What each video will be.
-  let planned: { captionStyleId: string; cuts: z.infer<typeof Cut>[]; warnings: string[]; part: number }[];
+  let planned: { captionStyleId: string; cuts: BuildCut[]; warnings: string[]; part: number }[];
   if (b.mode === "single") {
     // Keep the previewed plan if all its clips still exist, else plan again from the moods.
     const ids = new Set(pool.map((c) => c.id));

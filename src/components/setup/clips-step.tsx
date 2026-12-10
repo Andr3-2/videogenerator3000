@@ -144,7 +144,7 @@ function ItemList({ items, onCut }: { items: Clip[] | null; onCut: (c: Clip) => 
             <span className="relative grid aspect-[9/16] w-9 shrink-0 place-items-center overflow-hidden rounded bg-secondary">
               {c.status === "done" ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/clips/${c.id}/thumb?v=${c.version}`} alt="" className="absolute inset-0 size-full object-cover" />
+                <img src={`/api/clips/${c.id}/thumb?v=${c.version}`} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
               ) : (
                 <Film className="size-4 text-muted-foreground" aria-hidden />
               )}

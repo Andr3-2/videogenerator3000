@@ -20,6 +20,7 @@ import { PageSkeleton } from "@/components/ui/skeleton";
 import { refreshStatus, useAppStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { keepIfSame } from "@/lib/same-json";
 
 type Video = {
   id: string;
@@ -75,8 +76,12 @@ export function BatchView({ id }: { id: string }) {
 
   const load = useCallback(async () => {
     const [res, p] = await Promise.all([fetch(`/api/builds/${id}`), fetch(`/api/posts?build=${id}`)]);
-    setBatch(res.ok ? await res.json() : null);
-    if (p.ok) setPosts(await p.json());
+    const fresh = res.ok ? await res.json() : null;
+    setBatch((prev) => keepIfSame(prev, fresh));
+    if (p.ok) {
+      const freshPosts = await p.json();
+      setPosts((prev) => keepIfSame(prev, freshPosts));
+    }
   }, [id]);
   useEffect(() => {
     const t = setTimeout(load, 0);

@@ -120,6 +120,9 @@ export function WaveformCutter({
       dragToSeek: true,
       hideScrollbar: true, // the bar under the ruler shows where you are instead
       autoCenter: false,
+      // WaveSurfer's own following calls scrollIntoView on every frame, which forces a layout each time (a third of
+      // the page's work while playing): moveHead below scrolls only when the playhead leaves the view.
+      autoScroll: false,
       plugins: [regions],
     });
     ws.current = w;
@@ -155,6 +158,8 @@ export function WaveformCutter({
       const el = rulerHead.current;
       if (!el) return;
       const ms = sec * 1000;
+      // Zoomed in and playing past the view: scroll once to bring it back in (the "scroll" event updates the view).
+      if (w.isPlaying() && (ms > to || ms < from) && to - from < w.getDuration() * 1000 - 50) w.setScrollTime(Math.max(sec - (to - from) / 10000, 0));
       el.style.display = ms >= from && ms <= to ? "" : "none";
       el.style.left = `${((ms - from) / Math.max(to - from, 1)) * 100}%`;
     };

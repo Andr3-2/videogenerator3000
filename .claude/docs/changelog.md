@@ -2,6 +2,14 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.9.0): Generate steps, align by sound, speed
+
+- **"Build settings are not valid":** `POST /api/builds` refused overlay warnings past its limit and non-integer ms. `src/lib/build-request.ts` (tested) rounds times, keeps the first 50 warnings (300 chars each), names the bad field and logs `[builds] refused`.
+- **Steps:** `StepNav` (Back / hint / Next or Render) at the top right via `AssetPicker`'s `action`; picking no longer advances. `AssetPicker` `preview`: eye button, Space (`onSpaceKey`) previews the focused or last-picked card in a dialog. `pick-previews.tsx`: hover-to-play video thumb (video mounted only while hovered), video and song players.
+- **Align by sound:** `findSegments` (6 s windows every 1 s via `SongMatcher`, runs of agreeing offsets split on drift, change-point edges against the run's median level, weak segments under half the best dropped, no overlaps) and `refineOffset` (GCC-PHAT, 4 s); the route answers `pieces` and 422 under 5 s found. 8 tests on filmed-like audio (echo + hiss): edges 0.15–0.5 s inside the song over 12 seeds (one 0.8 s), offsets exact, refined < 0.5 ms. Dead ends (late edge from probe bias, a quiet dip stopping a walk) are in `07-sound-and-speed-review.md`.
+- **Speed (CDP metrics in Edge):** follow-along 421 → 85 ms script while playing, timing editor 122 → 76, Generate clips 183 → 85 (recalcs 1983 → 987). Lyrics check sets state per shown word, WaveSurfer `autoScroll` off with our own scroll, `keepIfSame` on 8 polled views and the status, no thumbnail stamp on the 2 s poll, lazy thumbnails, React Compiler (build 14 → 19 s). Checked filters, picker flow, previews and every page on the compiler build.
+- Analyzer prints each stage's time at the end (`Progress.timings`, tested). Proposals for using known parts are in doc 07.
+
 ## 10 Dec 2026 (v0.8.8): stuck renders, one page width, filters after a link
 
 - **Stuck render:** a lyric video sat "queued" at 3% with no BullMQ job. The worker was killed mid-render (a rebuild), BullMQ failed the job as "stalled more than allowable limit" without running our handler, and the worker's start reset the video to queued. Fix: `requeueOrphans` on worker start (`src/lib/orphans.ts`, tested), the `failed` listener marks a stalled job's video/clip failed, and `POST /api/videos/[id]/stop` plus a Stop button (the render watch uses `stopReason`, so "failed" cancels it). The stuck video was picked up again on restart.

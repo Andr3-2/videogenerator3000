@@ -46,6 +46,9 @@ class Progress:
         self.value = 0.0
         self._written = (None, -1.0, 0.0)  # stage, value, time
         self._checked = 0.0
+        # How long each step took, in seconds, in order: printed when the job ends, so slow stages can be found.
+        self.timings: list[tuple[str, float]] = []
+        self._stage_at = time.monotonic()
 
     def __enter__(self):
         global _current
@@ -57,11 +60,21 @@ class Progress:
         global _current
         with _lock:
             _current = None
+        self._close_stage()
+        if self.timings:
+            print("Timings: " + ", ".join(f"{stage} {secs:.1f} s" for stage, secs in self.timings) + f" (total {sum(t for _, t in self.timings):.1f} s)")
         return False
+
+    def _close_stage(self):
+        now = time.monotonic()
+        if self.stage:
+            self.timings.append((self.stage, now - self._stage_at))
+        self._stage_at = now
 
     def step(self, stage: str, start: float, end: float):
         """Start a step that fills the bar from `start` to `end` (fractions of the whole job)."""
         self.check(force=True)
+        self._close_stage()
         self.stage, self.start, self.end = stage, start, end
         self._set(start, force=True)
 

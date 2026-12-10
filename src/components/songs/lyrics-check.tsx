@@ -22,20 +22,44 @@ export function LyricsCheck({ words, audio, onSeek }: { words: Word[]; audio: Re
     return [...map.entries()].sort(([a], [b]) => a - b).map(([lineIndex, ws]) => ({ lineIndex, words: ws.sort((a, b) => a.wordIndex - b.wordIndex) }));
   }, [words]);
 
-  // Follow the audio smoothly while it plays (timeupdate alone only fires ~4 times a second).
+  // Follow the audio every frame while it plays (timeupdate alone only fires ~4 times a second), but redraw only when
+  // what's shown changes: the lit word, the current line, or how many of its words have started. Setting the time on
+  // every frame redrew every line of the song 60 times a second.
+  const shownKey = useRef("");
+  const latest = useRef(words);
+  useEffect(() => {
+    latest.current = words;
+  });
   useEffect(() => {
     const el = audio.current;
     if (!el) return;
     let frame = 0;
+    const show = (ms: number) => {
+      const ws = latest.current;
+      let lit = -1;
+      let started = 0;
+      let lineStart = -1;
+      for (let i = 0; i < ws.length; i++) {
+        if (ms >= ws[i].startMs && ms < ws[i].endMs + HOLD_MS) lit = i;
+        if (ws[i].startMs <= ms) {
+          started++;
+          if (ws[i].wordIndex === 0) lineStart = Math.max(lineStart, ws[i].lineIndex);
+        }
+      }
+      const key = `${lit}|${lineStart}|${started}`;
+      if (key === shownKey.current) return;
+      shownKey.current = key;
+      setNowMs(ms);
+    };
     const tick = () => {
-      setNowMs(el.currentTime * 1000);
+      show(el.currentTime * 1000);
       if (!el.paused) frame = requestAnimationFrame(tick);
     };
     const start = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);
     };
-    const once = () => setNowMs(el.currentTime * 1000);
+    const once = () => show(el.currentTime * 1000);
     el.addEventListener("play", start);
     el.addEventListener("seeked", once);
     el.addEventListener("pause", once);

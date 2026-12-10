@@ -20,6 +20,7 @@ import type { PlatformId } from "@/lib/platforms";
 import { groupPosts, type PostGroup } from "@/lib/post-groups";
 import { PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS } from "@/lib/posting";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { keepIfSame } from "@/lib/same-json";
 
 type Tab = "upcoming" | "failed" | "sent";
 const TABS: { value: Tab; label: string; query: string }[] = [
@@ -51,7 +52,8 @@ export function PostsView() {
 
   const load = useCallback(async () => {
     const [upcoming, failed, sent] = await Promise.all(TABS.map((t) => fetch(`/api/posts?${t.query}`).then((r) => r.json() as Promise<PostRow[]>)));
-    setLists({ upcoming, failed, sent });
+    const fresh = { upcoming, failed, sent };
+    setLists((prev) => keepIfSame(prev, fresh));
   }, []);
   useEffect(() => {
     const t = setTimeout(load, 0);

@@ -31,6 +31,7 @@ import { SelectionBar, useSelection } from "@/components/ui/selection";
 import { uploadProblem } from "@/lib/video-upload";
 import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { keepIfSame } from "@/lib/same-json";
 
 export type Clip = {
   id: string;
@@ -89,7 +90,9 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
 
   const load = useCallback(async () => {
     const res = await fetch("/api/clips");
-    if (res.ok) setClips(await res.json());
+    if (!res.ok) return;
+    const fresh = await res.json();
+    setClips((prev) => keepIfSame(prev, fresh));
   }, []);
 
   useEffect(() => {
@@ -100,10 +103,9 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
   const anyBusy = clips?.some(busy) ?? false;
   useEffect(() => {
     if (!anyBusy) return;
-    const t = setInterval(() => {
-      load();
-      setStamp(Date.now());
-    }, 2000);
+    // A clip's thumbnail address already changes with its status and framing (clip.version): bumping the stamp here
+    // made every thumbnail in the library download again every 2 s.
+    const t = setInterval(load, 2000);
     return () => clearInterval(t);
   }, [anyBusy, load]);
 
@@ -313,7 +315,7 @@ export function ClipCard({
         <>
           {ready && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/api/clips/${clip.id}/thumb?v=${stamp}-${clip.version}`} alt="" className="absolute inset-0 size-full object-cover" />
+            <img src={`/api/clips/${clip.id}/thumb?v=${stamp}-${clip.version}`} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
           )}
           {ready && hover && !source && (
             <video src={`/api/clips/${clip.id}/file?v=${clip.version}`} className="absolute inset-0 size-full object-cover" autoPlay muted loop playsInline />

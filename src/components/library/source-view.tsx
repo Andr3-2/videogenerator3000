@@ -23,6 +23,7 @@ import { CutClip } from "./cut-clip";
 import { MoodPicker, type Mood } from "./mood-picker";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { ConfirmChoice, ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { keepIfSame } from "@/lib/same-json";
 
 type Source = Clip & { clips: Clip[] };
 const SITE: Record<Clip["source"], string> = { upload: "Uploaded", watched: "Watched folder", pexels: "Pexels", pixabay: "Pixabay", youtube: "YouTube" };
@@ -39,7 +40,8 @@ export function SourceView({ id }: { id: string }) {
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/clips/${id}`);
-    setSource(res.ok ? await res.json() : null);
+    const fresh = res.ok ? await res.json() : null;
+    setSource((prev) => keepIfSame(prev, fresh));
   }, [id]);
   const loadMoods = useCallback(async () => {
     const res = await fetch("/api/moods");
@@ -57,10 +59,8 @@ export function SourceView({ id }: { id: string }) {
   const working = source ? busy(source) || source.clips.some(busy) : false;
   useEffect(() => {
     if (!working) return;
-    const t = setInterval(() => {
-      load();
-      setStamp(Date.now());
-    }, 2000);
+    // Thumbnails follow clip.version (status and framing): no stamp bump, which re-downloaded them all every 2 s.
+    const t = setInterval(load, 2000);
     return () => clearInterval(t);
   }, [working, load]);
 

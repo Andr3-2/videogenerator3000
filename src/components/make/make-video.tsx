@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Clapperboard, Layers, Pencil, Save, Shuffle, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Clapperboard, Layers, Pencil, Save, Shuffle, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import type { ClipCut, Pacing } from "@/lib/cut-plan";
 import { BATCH_SIZES, type BatchSize } from "@/lib/batch";
 import { WaveformCutter, type LineMark, type Range } from "./waveform-cutter";
 import { StepPill } from "./step-pill";
+import { StepNav } from "./step-nav";
 import { KaraokeLine, LyricsInSelection } from "@/components/karaoke-line";
 import { lyricLines } from "@/lib/karaoke";
 import type { SongSection } from "@/lib/song-sections";
@@ -380,11 +381,31 @@ export function MakeVideo({ songId }: { songId: string }) {
     batch: effectiveMode === "batch",
   });
 
+  // Back / Next (Render on the last step), at the top right of every step: beside the search on the caption step,
+  // else in the page header.
+  const nextDisabled = Boolean(lengthError) || (step === "style" && !styleIds.length) || (step === "look" && Boolean(blocker));
+  const nav = (
+    <StepNav
+      onBack={() => (index > 0 ? setStep(steps[index - 1]) : router.push("/make"))}
+      hint={blocker && step !== "cut" && !lengthError ? blocker : null}
+      onNext={() => setStep(steps[index + 1])}
+      nextDisabled={nextDisabled}
+    >
+      {isLast && step !== "cut" ? (
+        <Button onClick={render} disabled={busy || Boolean(blocker)}>
+          {effectiveMode === "batch" ? <Layers aria-hidden /> : <Clapperboard aria-hidden />}{" "}
+          {busy ? "Starting…" : effectiveMode === "batch" ? `Render ${batchSize} videos` : "Render video"}
+        </Button>
+      ) : undefined}
+    </StepNav>
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <Link href="/videos" className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Videos
       </Link>
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Generate clips</h1>
         <ol className="mt-3 flex flex-wrap gap-2 text-sm" aria-label="Steps">
@@ -394,6 +415,8 @@ export function MakeVideo({ songId }: { songId: string }) {
             <StepPill key={s} n={i + 2} label={labels[s]} state={s === step ? "current" : i < index ? "done" : "later"} />
           ))}
         </ol>
+      </div>
+      {step !== "style" && nav}
       </div>
       {message && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{message}</p>}
 
@@ -566,6 +589,7 @@ export function MakeVideo({ songId }: { songId: string }) {
             value={styleIds}
             onPick={(id) => setStyleIds(styleIds.includes(id) ? styleIds.filter((x) => x !== id) : [...styleIds, id])}
             minCard={150}
+            action={nav}
             empty={
               <>
                 No caption styles yet.{" "}
@@ -768,22 +792,6 @@ export function MakeVideo({ songId }: { songId: string }) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-        <Button variant="outline" onClick={() => (index > 0 ? setStep(steps[index - 1]) : router.push("/make"))}>
-          <ArrowLeft aria-hidden /> Back
-        </Button>
-        {blocker && step !== "cut" && !lengthError && <span className="ml-auto text-sm text-muted-foreground">{blocker}</span>}
-        {isLast && step !== "cut" ? (
-          <Button onClick={render} disabled={busy || Boolean(blocker)}>
-            {effectiveMode === "batch" ? <Layers aria-hidden /> : <Clapperboard aria-hidden />}{" "}
-            {busy ? "Starting…" : effectiveMode === "batch" ? `Render ${batchSize} videos` : "Render video"}
-          </Button>
-        ) : (
-          <Button onClick={() => setStep(steps[index + 1])} disabled={Boolean(lengthError) || (step === "style" && !styleIds.length) || (step === "look" && Boolean(blocker))}>
-            Next <ArrowRight aria-hidden />
-          </Button>
-        )}
-      </div>
     </div>
   );
 }

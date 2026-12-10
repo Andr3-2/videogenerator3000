@@ -327,12 +327,13 @@ export function LyricTimeline({
     }).catch(() => null);
     setAligning(false);
     const body = await res?.json().catch(() => null);
-    if (!res?.ok || !body?.piece) return setAlignError(body?.error ?? "Couldn't line the video up by its sound.");
-    setPieces([body.piece]);
+    if (!res?.ok || !body?.pieces?.length) return setAlignError(body?.error ?? "Couldn't line the video up by its sound.");
+    setPieces(body.pieces);
     setSelection({ kind: "piece", index: 0 });
+    const n = body.pieces.length;
     toast({
       title: "Lined up by sound",
-      description: `${body.offsetMs >= 0 ? `The video starts at ${formatMs(body.offsetMs)} of the song` : `The song starts ${formatMs(-body.offsetMs)} into the video`}; ${Math.round(body.matched * 100)}% of its sound matched. Undo puts the pieces back.`,
+      description: `The song starts ${formatMs(body.videoStartMs)} into the video, at ${formatMs(body.songStartMs)} of the song; ${formatMs(body.foundMs).split(".")[0]} of the video matched${n > 1 ? `, in ${n} pieces` : ""}. Undo puts the pieces back.`,
     });
   }
 

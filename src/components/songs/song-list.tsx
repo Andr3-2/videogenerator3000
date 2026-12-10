@@ -14,6 +14,7 @@ import { formatMs } from "@/lib/utils";
 import { AssetCard, CARD_GRID } from "@/components/ui/asset-card";
 import { toast } from "@/components/ui/toast";
 import { SongWave } from "./song-wave";
+import { keepIfSame } from "@/lib/same-json";
 
 type SongRow = {
   id: string;
@@ -43,7 +44,9 @@ export function SongList() {
       if (query) params.set("q", query);
       if (archived) params.set("archived", "1");
       const res = await fetch(`/api/songs${params.size ? `?${params}` : ""}`);
-      if (res.ok) setSongs(await res.json());
+      if (!res.ok) return;
+      const fresh = await res.json();
+      setSongs((prev) => keepIfSame(prev, fresh));
     },
     [archived],
   );

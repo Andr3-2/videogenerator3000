@@ -28,6 +28,7 @@ import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { cn, formatMs } from "@/lib/utils";
 import { AnalysisProgress, StatusBadge, type AnalysisStatus } from "./status-badge";
 import { StopAnalysis } from "./stop-analysis";
+import { keepIfSame } from "@/lib/same-json";
 
 type Word = { lineIndex: number; wordIndex: number; text: string; startMs: number; endMs: number; isEmphasis: boolean; guessed: boolean };
 type Song = {
@@ -90,7 +91,7 @@ export function SongEditor({ id }: { id: string }) {
     const data: Song = await res.json();
     if (data.analysisStatus === "ready" && lastStatus.current && lastStatus.current !== "ready") setEditing(false);
     lastStatus.current = data.analysisStatus;
-    setSong(data);
+    setSong((prev) => keepIfSame(prev, data));
     setText((current) => (dirty ? current : (data.lyricsText ?? "")));
   }, [id, dirty]);
 

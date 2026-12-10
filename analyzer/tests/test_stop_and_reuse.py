@@ -31,6 +31,15 @@ def test_a_running_job_keeps_going(fake_db):
     assert fake_db.writes[0] == ("Separating vocals", 0.0)
 
 
+def test_each_step_is_timed(fake_db, capsys):
+    with progress.Progress("song", "token") as p:
+        p.step("Separating vocals", 0.0, 0.5)
+        p.step("Lyrics", 0.5, 1.0)
+    assert [stage for stage, _ in p.timings] == ["Separating vocals", "Lyrics"]
+    assert all(secs >= 0 for _, secs in p.timings)
+    assert "Timings: Separating vocals" in capsys.readouterr().out
+
+
 def test_a_stopped_job_stops_at_its_next_step(fake_db):
     p = progress.Progress("song", "token")
     p.step("Separating vocals", 0.0, 0.5)
