@@ -13,9 +13,24 @@ import type { DashboardData, DashboardVideo } from "@/lib/dashboard-data";
 import type { PlatformId } from "@/lib/platforms";
 import { PLATFORM_COLOR } from "@/lib/posting";
 import { cn } from "@/lib/utils";
+import { DataTable, useSortedRows, type Column } from "@/components/ui/data-table";
+
+const keyOf = (v: DashboardVideo) => v.videoId ?? v.postedAt;
+const platformNumber = (v: DashboardVideo, p: PlatformId) => {
+  const m = v.platforms[p]?.metrics;
+  return p === "instagram" ? m?.reach : (m?.views ?? m?.reach);
+};
+/** A number, or "…" when it hasn't been reported yet. */
+const number = (n: number | null | undefined) =>
+  n == null ? (
+    <span title="Not reported yet" className="text-muted-foreground">
+      …
+    </span>
+  ) : (
+    fmt(n)
+  );
 
 type Period = "7" | "30" | "all";
-type Sort = "audience" | "likes" | "recent";
 type MetricKey = keyof PostMetrics;
 /** "—" when there's no number (not posted there, or not reported yet); 12.8k above 10,000. */
 const fmt = (n: number | null | undefined) => (n == null ? "—" : n >= 10_000 ? `${(n / 1000).toFixed(1)}k` : n.toLocaleString("en-US"));
@@ -93,7 +108,6 @@ const NAME: Record<PlatformId, string> = { instagram: "Instagram Reels", tiktok:
 /** Numbers per video and platform, from Buffer, saved daily on this PC. */
 export function DashboardView() {
   const [period, setPeriod] = useState<Period>("30");
-  const [sort, setSort] = useState<Sort>("audience");
   const [data, setData] = useState<DashboardData | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -125,9 +139,63 @@ export function DashboardView() {
     setTick((n) => n + 1);
   }
 
-  const rows = [...(data?.videos ?? [])].sort((a, b) =>
-    sort === "recent" ? b.postedAt.localeCompare(a.postedAt) : sort === "likes" ? (b.likes ?? -1) - (a.likes ?? -1) : (b.audience ?? -1) - (a.audience ?? -1),
-  );
+  const columns: Column<DashboardVideo>[] = [
+    {
+      key: "video",
+      label: "Video",
+      natural: "asc",
+      sortValue: (v) => v.title,
+      cell: (v) => (
+        <div className="flex flex-col">
+          {v.videoId ? (
+            <Link href={`/videos/${v.videoId}`} className="font-medium hover:underline">
+              {v.title}
+            </Link>
+          ) : (
+            <span className="font-medium">{v.title}</span>
+          )}
+          <span className="text-xs text-muted-foreground">{[v.songTitle, v.style].filter(Boolean).join(" · ")}</span>
+          {v.syncing && <span className="text-xs text-sky-700">Posted recently: numbers still syncing (Buffer updates daily)</span>}
+        </div>
+      ),
+    },
+    {
+      key: "posted",
+      label: "Posted",
+      sortValue: (v) => v.postedAt,
+      cell: (v) => <span className="whitespace-nowrap">{new Date(v.postedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>,
+    },
+    { key: "audience", label: "Audience", align: "right", sortValue: (v) => v.audience, cell: (v) => <span className="font-medium">{number(v.audience)}</span> },
+    ...(["instagram", "tiktok", "youtube"] as const).map(
+      (p): Column<DashboardVideo> => ({
+        key: p,
+        label: p === "instagram" ? "Instagram reach" : p === "tiktok" ? "TikTok views" : "YouTube views",
+        align: "right",
+        sortValue: (v) => platformNumber(v, p),
+        // "—": not posted there; "…": posted, but that platform hasn't reported the number yet.
+        cell: (v) => (!v.platforms[p] ? "—" : number(platformNumber(v, p))),
+      }),
+    ),
+    // Every row was posted somewhere, so a missing total means "not reported yet".
+    { key: "likes", label: "Likes", align: "right", sortValue: (v) => v.likes, cell: (v) => number(v.likes) },
+    { key: "comments", label: "Comments", align: "right", sortValue: (v) => v.comments, cell: (v) => number(v.comments) },
+    { key: "shares", label: "Shares", align: "right", sortValue: (v) => v.shares, cell: (v) => number(v.shares) },
+    {
+      key: "details",
+      label: "Details",
+      hideLabel: true,
+      align: "right",
+      cell: (v) => {
+        const isOpen = open === keyOf(v);
+        return (
+          <Button size="sm" variant="ghost" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : keyOf(v))}>
+            {isOpen ? "Hide" : "Details"}
+          </Button>
+        );
+      },
+    },
+  ];
+  const { sorted, sort, onSort } = useSortedRows(data?.videos ?? [], columns, { key: "audience", dir: "desc" });
   const t = data?.totals;
 
   return (
@@ -261,130 +329,17 @@ export function DashboardView() {
 
           {/* Per video */}
           <section className="flex flex-col gap-3" aria-label="Per video">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <h2 className="text-lg font-semibold">Per video</h2>
-              <div className="w-72">
-                <Segmented
-                  label="Sort by"
-                  value={sort}
-                  onChange={setSort}
-                  options={[
-                    { value: "audience", label: "Audience" },
-                    { value: "likes", label: "Likes" },
-                    { value: "recent", label: "Newest" },
-                  ]}
-                />
-              </div>
-            </div>
-            <div className="overflow-x-auto rounded-xl border bg-card">
-              <table className="w-full min-w-[760px] text-sm">
-                <thead className="border-b bg-secondary/50 text-left text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">Video</th>
-                    <th className="px-3 py-2 text-right font-medium">Instagram reach</th>
-                    <th className="px-3 py-2 text-right font-medium">TikTok views</th>
-                    <th className="px-3 py-2 text-right font-medium">YouTube views</th>
-                    <th className="px-3 py-2 text-right font-medium">Likes</th>
-                    <th className="px-3 py-2 text-right font-medium">Comments</th>
-                    <th className="px-3 py-2 text-right font-medium">Shares</th>
-                    <th className="px-3 py-2">
-                      <span className="sr-only">Details</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((v) => {
-                    const key = v.videoId ?? v.postedAt;
-                    const isOpen = open === key;
-                    // "—": not posted there; "…": posted, but that platform hasn't reported the number yet.
-                    // Every row was posted somewhere, so a missing total means "not reported yet".
-                    const total = (n: number | null) =>
-                      n == null ? (
-                        <span title="Not reported yet" className="text-muted-foreground">
-                          …
-                        </span>
-                      ) : (
-                        fmt(n)
-                      );
-                    const cell = (p: PlatformId) => {
-                      if (!v.platforms[p]) return "—";
-                      const m = v.platforms[p]!.metrics;
-                      const n = p === "instagram" ? m?.reach : (m?.views ?? m?.reach);
-                      return n == null ? (
-                        <span title="Not reported yet" className="text-muted-foreground">
-                          …
-                        </span>
-                      ) : (
-                        fmt(n)
-                      );
-                    };
-                    return [
-                      <tr key={key} className="border-b last:border-b-0">
-                        <td className="px-3 py-2.5">
-                          <div className="flex flex-col">
-                            {v.videoId ? (
-                              <Link href={`/videos/${v.videoId}`} className="font-medium hover:underline">
-                                {v.title}
-                              </Link>
-                            ) : (
-                              <span className="font-medium">{v.title}</span>
-                            )}
-                            <span className="text-xs text-muted-foreground">
-                              {[v.songTitle, v.style, `posted ${new Date(v.postedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                            {v.syncing && <span className="text-xs text-sky-700">Posted recently: numbers still syncing (Buffer updates daily)</span>}
-                          </div>
-                        </td>
-                        <td className="px-3 text-right tabular-nums">{cell("instagram")}</td>
-                        <td className="px-3 text-right tabular-nums">{cell("tiktok")}</td>
-                        <td className="px-3 text-right tabular-nums">{cell("youtube")}</td>
-                        <td className="px-3 text-right tabular-nums">{total(v.likes)}</td>
-                        <td className="px-3 text-right tabular-nums">{total(v.comments)}</td>
-                        <td className="px-3 text-right tabular-nums">{total(v.shares)}</td>
-                        <td className="px-3 text-right">
-                          <Button size="sm" variant="ghost" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : key)}>
-                            {isOpen ? "Hide" : "Details"}
-                          </Button>
-                        </td>
-                      </tr>,
-                      isOpen && (
-                        <tr key={`${key}-d`} className="border-b bg-secondary/30 last:border-b-0">
-                          <td colSpan={8} className="px-3 py-2.5">
-                            <ul className="flex flex-col gap-1.5">
-                              {(Object.keys(v.platforms) as PlatformId[]).flatMap((p) =>
-                                v.platforms[p]!.posts.map((post, i, all) => (
-                                  <li key={`${p}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                    <span className="inline-flex w-36 items-center gap-1.5 font-medium">
-                                      <span className="size-2 rounded-full" style={{ background: PLATFORM_COLOR[p] }} aria-hidden /> {NAME[p]}
-                                    </span>
-                                    <span className="tabular-nums text-muted-foreground">
-                                      {all.length > 1 && `${new Date(post.sentAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}: `}
-                                      {post.metrics ? DETAIL[p].map(([k, label]) => `${label} ${fmt(post.metrics![k])}`).join(" · ") : "No numbers yet"}
-                                    </span>
-                                    {post.publicUrl && (
-                                      <a
-                                        href={post.publicUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="ml-auto inline-flex items-center gap-1 text-xs underline"
-                                      >
-                                        Open post <ExternalLink className="size-3" aria-hidden />
-                                      </a>
-                                    )}
-                                  </li>
-                                )),
-                              )}
-                            </ul>
-                          </td>
-                        </tr>
-                      ),
-                    ];
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <h2 className="text-lg font-semibold">Per video</h2>
+            <DataTable
+              label="Numbers per video"
+              rows={sorted}
+              columns={columns}
+              rowKey={keyOf}
+              sort={sort}
+              onSort={onSort}
+              minWidth={820}
+              expanded={(v) => (open === keyOf(v) ? <PostDetails v={v} /> : null)}
+            />
             <p className="text-xs text-muted-foreground">
               Audience is views on YouTube and TikTok and reach on Instagram, because that is what each platform reports through Buffer. &ldquo;—&rdquo; means
               the video wasn&apos;t posted there (or the platform doesn&apos;t report that number); &ldquo;…&rdquo; means it was posted and the numbers
@@ -535,5 +490,36 @@ function Insights({ videos }: { videos: DashboardVideo[] }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** Each post of a video and its numbers, under its row. */
+function PostDetails({ v }: { v: DashboardVideo }) {
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {(Object.keys(v.platforms) as PlatformId[]).flatMap((p) =>
+        v.platforms[p]!.posts.map((post, i, all) => (
+          <li key={`${p}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex w-36 items-center gap-1.5 font-medium">
+              <span className="size-2 rounded-full" style={{ background: PLATFORM_COLOR[p] }} aria-hidden /> {NAME[p]}
+            </span>
+            <span className="tabular-nums text-muted-foreground">
+              {all.length > 1 && `${new Date(post.sentAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}: `}
+              {post.metrics ? DETAIL[p].map(([k, label]) => `${label} ${fmt(post.metrics![k])}`).join(" · ") : "No numbers yet"}
+            </span>
+            {post.publicUrl && (
+              <a
+                href={post.publicUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="ml-auto inline-flex items-center gap-1 text-xs underline"
+              >
+                Open post <ExternalLink className="size-3" aria-hidden />
+              </a>
+            )}
+          </li>
+        )),
+      )}
+    </ul>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ChevronLeft, Clapperboard, ChevronRight, ExternalLink, FolderInput, Layers, Pause, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Captions, ChevronLeft, Clapperboard, FolderOpen, Tag, ChevronRight, ExternalLink, FolderInput, Layers, Pause, RotateCcw, Scissors, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,9 @@ import { ClipPreview } from "./clip-preview";
 import { Segmented } from "@/components/captions/controls";
 import { trimOf } from "@/lib/clip-framing";
 import { useHover } from "@/lib/use-hover";
+import { AssetCard, CARD_GRID } from "@/components/ui/asset-card";
+import type { MenuItem } from "@/components/ui/menu";
+import { SelectionBar, useSelection } from "@/components/ui/selection";
 import { uploadProblem } from "@/lib/video-upload";
 import { MoodPicker, useMoodChoice, type Mood } from "./mood-picker";
 
@@ -109,6 +112,17 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
   const shown = named.filter((c) => (filter === "all" ? true : filter === "untagged" ? !c.moodIds.length : c.moodIds.includes(filter)));
   // Each chip counts what it would show with the search on.
   const countFor = (f: string) => named.filter((c) => (f === "all" ? true : f === "untagged" ? !c.moodIds.length : c.moodIds.includes(f))).length;
+  // Several clips picked at once: add or remove moods, or delete them.
+  const sel = useSelection(shown.map((c) => c.id));
+  const pickedClips = shown.filter((c) => sel.picked.includes(c.id));
+  const [deleting, setDeleting] = useState<Clip[] | null>(null);
+  const [tagging, setTagging] = useState<Clip[] | null>(null);
+  const menuFor = (c: Clip): (MenuItem | false)[] => [
+    { label: c.isSource ? "Open source" : "Open", icon: FolderOpen, onSelect: () => (c.isSource ? router.push(`/library/${c.id}`) : setOpen(c)) },
+    c.status === "done" && { label: "Generate video", icon: Captions, href: `/lyric-video?source=${c.parentId ?? c.id}` },
+    { label: "Moods…", icon: Tag, onSelect: () => setTagging([c]) },
+    { label: "Delete…", icon: Trash2, destructive: true, onSelect: () => setDeleting([c]) },
+  ];
 
   return (
     <div className="flex flex-col gap-4">
@@ -151,8 +165,18 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
         moods.
       </p>
 
+      {clips !== null && shown.length > 0 && (
+        <SelectionBar sel={sel} what="clips">
+          <Button size="sm" variant="outline" onClick={() => setTagging(pickedClips)}>
+            <Tag aria-hidden /> Moods
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDeleting(pickedClips)}>
+            <Trash2 aria-hidden /> Delete
+          </Button>
+        </SelectionBar>
+      )}
       {clips === null ? (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3" role="status" aria-label="Loading clips">
+        <ul className={CARD_GRID} role="status" aria-label="Loading clips">
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i}>
               <Skeleton className="aspect-[9/16]" />
@@ -166,7 +190,7 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
       ) : shown.length === 0 ? (
         <NoMatches what="clips" onClear={clear} />
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+        <ul className={CARD_GRID}>
           {shown.map((c) => (
             <li key={c.id}>
               <ClipCard
@@ -179,6 +203,10 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
                   load();
                 }}
                 onChange={load}
+                menu={menuFor(c)}
+                picked={sel.isPicked(c.id)}
+                selecting={sel.count > 0}
+                onSelect={(on, shift) => sel.toggle(c.id, on, shift)}
               />
             </li>
           ))}
@@ -197,6 +225,31 @@ export function ClipLibrary({ moods, reloadMoods }: { moods: Mood[]; reloadMoods
         onSaved={() => setStamp(Date.now())}
         onCut={() => open && router.push(`/library/${open.id}`)}
       />
+      {tagging && (
+        <BulkMoodsDialog
+          clips={tagging}
+          moods={moods}
+          onClose={() => setTagging(null)}
+          onDone={() => {
+            setTagging(null);
+            sel.clear();
+            load();
+            reloadMoods();
+          }}
+        />
+      )}
+      {deleting && (
+        <BulkDeleteDialog
+          clips={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null);
+            sel.clear();
+            load();
+            reloadMoods();
+          }}
+        />
+      )}
       {uploadFiles && (
         <UploadDialog
           files={uploadFiles}
@@ -221,6 +274,10 @@ export function ClipCard({
   onOpen,
   onRetry,
   onChange,
+  menu,
+  picked,
+  selecting,
+  onSelect,
 }: {
   clip: Clip;
   stamp: number;
@@ -229,28 +286,30 @@ export function ClipCard({
   onRetry: () => void;
   /** Given: the card shows Pause / Stop while it downloads or converts (Library; a source's pieces are paused together). */
   onChange?: () => void;
+  menu?: (MenuItem | false)[];
+  picked?: boolean;
+  selecting?: boolean;
+  onSelect?: (on: boolean, shift: boolean) => void;
 }) {
   const { hover, props: hoverProps } = useHover();
   const ready = clip.status === "done";
   const source = clip.isSource;
   const controls = onChange && (clip.status === "queued" || clip.status === "running" || clip.status === "paused");
+  const length = source ? clip.originalDurationMs : clip.durationMs;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="relative">
-        {/* A source looks like a stack of clips. */}
-        {source && (
-          <>
-            <div aria-hidden className="absolute inset-x-3 -top-2 h-full rounded-lg border bg-zinc-300" />
-            <div aria-hidden className="absolute inset-x-1.5 -top-1 h-full rounded-lg border bg-zinc-400" />
-          </>
-        )}
-        <button
-          type="button"
-          onClick={onOpen}
-          {...hoverProps}
-          aria-label={`${source ? "Open source" : "Open clip"} ${clip.name ?? ""}`}
-          className="relative block aspect-[9/16] w-full overflow-hidden rounded-lg border bg-zinc-900 text-left focus-visible:outline-2"
-        >
+    <AssetCard
+      onOpen={onOpen}
+      openLabel={`${source ? "Open source" : "Open clip"} ${clip.name ?? ""}`}
+      stack={source}
+      hoverProps={hoverProps}
+      picked={picked}
+      selecting={selecting}
+      onSelect={onSelect}
+      menu={menu}
+      title={clip.name ?? "Untitled"}
+      meta={ready && length ? formatMs(length).split(".")[0] : undefined}
+      media={
+        <>
           {ready && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={`/api/clips/${clip.id}/thumb?v=${stamp}-${clip.version}`} alt="" className="absolute inset-0 size-full object-cover" />
@@ -298,37 +357,33 @@ export function ClipCard({
               <span className="line-clamp-4">{clip.error ?? "Processing failed."}</span>
             </div>
           )}
-          {ready && (source ? clip.originalDurationMs : clip.durationMs) ? (
-            <span className="absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] tabular-nums text-white">
-              {formatMs(source ? clip.originalDurationMs : clip.durationMs).split(".")[0]}
-            </span>
-          ) : null}
-        </button>
-      </div>
-      {clip.status === "failed" ? (
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          <RotateCcw aria-hidden /> Try again
-        </Button>
-      ) : controls ? (
-        <DownloadControls clip={clip} percent={(source ? Math.min(clip.progress / 0.4, 1) : clip.progress) * 100} onChange={onChange} size="xs" />
-      ) : (
-        <div className="flex min-h-6 flex-wrap gap-1">
-          {moodNames.length ? (
-            moodNames.map((n) => (
-              <span key={n} className="rounded-full bg-secondary px-2 py-0.5 text-xs">
-                {n}
-              </span>
-            ))
-          ) : (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-900">No mood yet</span>
-          )}
-        </div>
-      )}
-    </div>
+        </>
+      }
+      status={
+        clip.status === "failed" ? (
+          <Button size="sm" variant="outline" className="mt-1 w-full" onClick={onRetry}>
+            <RotateCcw aria-hidden /> Try again
+          </Button>
+        ) : controls ? (
+          <DownloadControls clip={clip} percent={(source ? Math.min(clip.progress / 0.4, 1) : clip.progress) * 100} onChange={onChange} size="xs" />
+        ) : (
+          <span className="flex min-h-5 flex-wrap gap-1">
+            {moodNames.length ? (
+              moodNames.map((n) => (
+                <span key={n} className="rounded-full bg-secondary px-2 py-0.5 text-foreground">
+                  {n}
+                </span>
+              ))
+            ) : (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">No mood yet</span>
+            )}
+          </span>
+        )
+      }
+    />
   );
 }
 
-/** Previous / next for the clip dialog, within the clips listed behind it (in the order shown). */
 function neighbours(list: Clip[], open: Clip, setOpen: (c: Clip) => void, onChanged: () => void) {
   const i = list.findIndex((c) => c.id === open.id);
   if (i < 0) return undefined;
@@ -748,6 +803,111 @@ export function UploadDialog({
         </Button>
         <Button onClick={upload} disabled={progress !== null || !!problem}>
           <Upload aria-hidden /> Upload
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+const clipsWord = (n: number) => `${n} clip${n === 1 ? "" : "s"}`;
+
+/** Add moods to, or take them off, the picked clips (each keeps its other moods). */
+function BulkMoodsDialog({ clips, moods, onClose, onDone }: { clips: Clip[]; moods: Mood[]; onClose: () => void; onDone: () => void }) {
+  const [chosen, setChosen] = useState<string[]>(() => (clips.length === 1 ? clips[0].moodIds : []));
+  const [busyNow, setBusyNow] = useState(false);
+  const one = clips.length === 1;
+  async function apply(change: (current: string[]) => string[]) {
+    setBusyNow(true);
+    let failed = 0;
+    for (const c of clips) {
+      const res = await fetch(`/api/clips/${c.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ moodIds: change(c.moodIds) }),
+      }).catch(() => null);
+      if (!res?.ok) failed++;
+    }
+    setBusyNow(false);
+    toast(
+      failed
+        ? { title: `Moods changed on ${clipsWord(clips.length - failed)}`, description: `${clipsWord(failed)} couldn't be changed.`, variant: "error" }
+        : { title: one ? "Moods saved" : `Moods changed on ${clipsWord(clips.length)}` },
+    );
+    onDone();
+  }
+  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  return (
+    <Dialog open onClose={onClose} title={one ? `Moods of “${clips[0].name ?? "clip"}”` : `Moods for ${clipsWord(clips.length)}`}>
+      {moods.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No moods yet: add one from a clip first.</p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {moods.map((m) => (
+            <FilterChip key={m.id} active={chosen.includes(m.id)} onClick={() => toggle(m.id)} label={m.name} />
+          ))}
+        </div>
+      )}
+      {!one && <p className="text-sm text-muted-foreground">Each clip keeps its other moods.</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        {one ? (
+          <Button disabled={busyNow} onClick={() => apply(() => chosen)}>
+            Save moods
+          </Button>
+        ) : (
+          <>
+            <Button variant="outline" disabled={busyNow || !chosen.length} onClick={() => apply((m) => m.filter((x) => !chosen.includes(x)))}>
+              Remove from {clipsWord(clips.length)}
+            </Button>
+            <Button disabled={busyNow || !chosen.length} onClick={() => apply((m) => [...new Set([...m, ...chosen])])}>
+              Add to {clipsWord(clips.length)}
+            </Button>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Delete the picked clips; a source takes its clips with it. Ones still processing are kept. */
+function BulkDeleteDialog({ clips, onClose, onDone }: { clips: Clip[]; onClose: () => void; onDone: () => void }) {
+  const [busyNow, setBusyNow] = useState(false);
+  const sources = clips.filter((c) => c.isSource);
+  const inside = sources.reduce((n, c) => n + c.clipCount, 0);
+  const working = clips.filter(busy).length;
+  const one = clips.length === 1;
+  async function remove() {
+    setBusyNow(true);
+    let gone = 0;
+    for (const c of clips) {
+      const res = await fetch(`/api/clips/${c.id}`, { method: "DELETE" }).catch(() => null);
+      if (res?.ok) gone++;
+    }
+    setBusyNow(false);
+    const kept = clips.length - gone;
+    toast({ title: one ? "Deleted" : `${gone} deleted`, description: kept ? `${kept} still processing, so kept: try again when it's done.` : undefined });
+    onDone();
+  }
+  return (
+    <Dialog open onClose={onClose} title={one ? `Delete “${clips[0].name ?? "clip"}”?` : `Delete ${clips.length} items?`}>
+      <ul className="list-disc pl-5 text-sm text-muted-foreground">
+        {sources.length > 0 && (
+          <li>
+            {sources.length === 1 && one ? "This source's" : `The ${sources.length} source${sources.length === 1 ? "'s" : "s'"}`} {clipsWord(inside)} go with{" "}
+            {sources.length === 1 ? "it" : "them"}. To keep the clips, delete the source from its own page instead.
+          </li>
+        )}
+        <li>Videos already made keep their footage; new videos can&apos;t use {one ? "it" : "these"} any more.</li>
+        {working > 0 && <li>{clipsWord(working)} still processing can&apos;t be deleted yet and will be kept.</li>}
+      </ul>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          Keep {one ? "it" : "them"}
+        </Button>
+        <Button variant="destructive" disabled={busyNow} onClick={remove}>
+          Delete{one ? "" : ` ${clips.length}`}
         </Button>
       </div>
     </Dialog>

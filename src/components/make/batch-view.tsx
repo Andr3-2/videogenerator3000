@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, CircleStop, Download, Layers, MoreHorizontal, Pause, Play, Plus, RotateCcw, Send, Star, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CircleStop, Download, Layers, Pause, Play, Plus, RotateCcw, Send, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OverlayControls, PlatformOverlay } from "@/components/captions/platform-overlay";
 import { CheckField } from "@/components/captions/controls";
 import { PostDialog } from "@/components/posting/post-dialog";
+import { ActionMenu } from "@/components/ui/menu";
 import { PostChips, type PostRow } from "@/components/posting/post-items";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -512,42 +513,19 @@ function WallCard({
 
 /** ⋯ menu: the rare, destructive actions. */
 function BatchMenu({ canDeleteRest, onDeleteRest, onDeleteAll }: { canDeleteRest: boolean; onDeleteRest: () => void; onDeleteAll: () => void }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  const item = "flex w-full items-center gap-2 px-3 py-2 text-left text-sm disabled:opacity-50";
   return (
-    <div ref={box} className="relative">
-      <Button variant="outline" size="icon" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <MoreHorizontal aria-hidden />
-      </Button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-md border bg-card py-1 shadow-md">
-          <button
-            role="menuitem"
-            type="button"
-            disabled={!canDeleteRest}
-            title={canDeleteRest ? undefined : "Star the videos to keep first"}
-            onClick={() => (setOpen(false), onDeleteRest())}
-            className={cn(item, "hover:bg-secondary")}
-          >
-            <Star className="size-4" aria-hidden /> Delete the ones not starred…
-          </button>
-          <button role="menuitem" type="button" onClick={() => (setOpen(false), onDeleteAll())} className={cn(item, "text-red-700 hover:bg-red-50")}>
-            <Trash2 className="size-4" aria-hidden /> Delete batch…
-          </button>
-        </div>
-      )}
-    </div>
+    <ActionMenu
+      outline
+      items={[
+        {
+          label: "Delete the ones not starred…",
+          icon: Star,
+          disabled: !canDeleteRest,
+          title: canDeleteRest ? undefined : "Star the videos to keep first",
+          onSelect: onDeleteRest,
+        },
+        { label: "Delete batch…", icon: Trash2, destructive: true, onSelect: onDeleteAll },
+      ]}
+    />
   );
 }

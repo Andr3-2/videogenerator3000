@@ -1,39 +1,24 @@
 "use client";
 
-import { Archive, ArchiveRestore, MoreHorizontal, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ActionMenu } from "@/components/ui/menu";
 
 type Attachments = { videos: number; rendering: number; scheduledPosts: number; sentPosts: number };
 
 /** The song page's "⋯" menu: archive or restore, and delete with a choice about its videos. */
 export function SongActions({ songId, title, archived, onChanged }: { songId: string; title: string; archived: boolean; onChanged: () => void }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [attached, setAttached] = useState<Attachments | null>(null);
   const [keepVideos, setKeepVideos] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Close the menu on a click outside it or on Escape.
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   async function setArchived(value: boolean) {
-    setOpen(false);
     await fetch(`/api/songs/${songId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -43,7 +28,6 @@ export function SongActions({ songId, title, archived, onChanged }: { songId: st
   }
 
   async function openDelete() {
-    setOpen(false);
     setError(null);
     setKeepVideos(true);
     setAttached(null);
@@ -66,32 +50,15 @@ export function SongActions({ songId, title, archived, onChanged }: { songId: st
 
   return (
     <>
-      <div ref={menu} className="relative">
-        <Button variant="outline" size="icon" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <MoreHorizontal aria-hidden />
-        </Button>
-        {open && (
-          <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-48 overflow-hidden rounded-md border bg-card py-1 shadow-md">
-            <button
-              role="menuitem"
-              type="button"
-              onClick={() => setArchived(!archived)}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-secondary"
-            >
-              {archived ? <ArchiveRestore className="size-4" aria-hidden /> : <Archive className="size-4" aria-hidden />}
-              {archived ? "Restore song" : "Archive song"}
-            </button>
-            <button
-              role="menuitem"
-              type="button"
-              onClick={openDelete}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
-            >
-              <Trash2 className="size-4" aria-hidden /> Delete song…
-            </button>
-          </div>
-        )}
-      </div>
+      <ActionMenu
+        outline
+        items={[
+          archived
+            ? { label: "Restore song", icon: ArchiveRestore, onSelect: () => setArchived(false) }
+            : { label: "Archive song", icon: Archive, onSelect: () => setArchived(true) },
+          { label: "Delete song…", icon: Trash2, destructive: true, onSelect: openDelete },
+        ]}
+      />
 
       <dialog
         ref={dialog}

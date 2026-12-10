@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.6): one card, picking several, sortable tables
+
+- `AssetCard`/`CARD_GRID`, `ActionMenu` (Popover API), `useSelection`/`SelectionBar`/`SelectBox` on `selection.ts`, `DataTable`/`useSortedRows`/`ViewSwitch` on `sort-rows.ts`, `summarize()` in `video-groups.ts`, `wave-bars.ts` (all tested). Posts moved off its own selection code. A first selection test was wrong (the anchor had moved), not the code.
+- Checked in Edge with writes blocked: Videos cards, Shift-click range, bar counts, card menu, list view and ?sort=song; Dashboard ?sort=likes; Library range of 4 sources and the delete dialog's "101 clips go with them"; songs, styles and Posts table render. Bulk writes themselves weren't run against real data.
+
 ## 10 Dec 2026 (v0.8.5): one dropdown
 
 - `Select` (`ui/select.tsx`) on `listbox.ts` (`moveActive`, `findTyped`, `placeMenu`, tested). The list is a `popover="auto"` opened by `popoverTarget`, so the browser handles Esc, outside clicks and the top layer; the component follows its `toggle` event. ESLint `no-restricted-syntax` refuses `<select>` in `src/**/*.tsx` (checked with a throwaway file).

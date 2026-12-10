@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, Upload } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, Plus, Scissors, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
@@ -12,6 +11,9 @@ import { SearchField } from "@/components/ui/search-field";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { AnalysisProgress, StatusBadge, isBusy, type AnalysisStatus } from "./status-badge";
 import { formatMs } from "@/lib/utils";
+import { AssetCard, CARD_GRID } from "@/components/ui/asset-card";
+import { toast } from "@/components/ui/toast";
+import { SongWave } from "./song-wave";
 
 type SongRow = {
   id: string;
@@ -58,6 +60,16 @@ export function SongList() {
     const t = setInterval(() => load(q), 2000);
     return () => clearInterval(t);
   }, [anyBusy, q, load]);
+
+  async function setArchived(s: SongRow, value: boolean) {
+    const res = await fetch(`/api/songs/${s.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: value }) });
+    if (!res.ok) {
+      toast({ title: (await res.json().catch(() => null))?.error ?? "Couldn't change the song.", variant: "error" });
+      return;
+    }
+    toast({ title: value ? `"${s.title}" archived` : `"${s.title}" restored` });
+    load(q);
+  }
 
   async function upload(file: File) {
     setUploading(true);
@@ -107,29 +119,42 @@ export function SongList() {
       {songs && songs.length === 0 && !q && !archived && (
         <p className="text-sm text-muted-foreground">Upload a song to start: it gets transcribed and analysed, then you can cut parts of it into videos.</p>
       )}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4">
-        {!songs && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)}
+      <div className={CARD_GRID}>
+        {!songs && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="aspect-video rounded-lg" />)}
         {songs?.map((s, i) => (
-          <Link
+          <AssetCard
             key={s.id}
             href={`/songs/${s.id}`}
+            openLabel={`Open song ${s.title}`}
             style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
-            className="flex min-h-36 animate-rise-in flex-col gap-2.5 rounded-xl border bg-card p-4 transition-[border-color,box-shadow,translate] hover:-translate-y-0.5 hover:border-foreground hover:shadow-md"
-          >
-            <span className="flex items-center justify-between gap-2">
-              <span className="font-semibold">{s.title}</span>
-              <span className="text-sm text-muted-foreground">{s.durationMs ? formatMs(s.durationMs).split(".")[0] : ""}</span>
-            </span>
-            <span>
-              <StatusBadge status={s.analysisStatus} />
-            </span>
-            {isBusy(s.analysisStatus) && <AnalysisProgress stage={s.analysisStage} progress={s.analysisProgress} className="mt-auto" />}
-          </Link>
+            aspect="wide"
+            dark={false}
+            media={
+              <>
+                <SongWave songId={s.id} className="absolute inset-x-3 inset-y-4 text-foreground/45" />
+                {isBusy(s.analysisStatus) && (
+                  <span className="absolute inset-x-2 bottom-2 rounded-md bg-card/90 px-2 py-1">
+                    <AnalysisProgress stage={s.analysisStage} progress={s.analysisProgress} />
+                  </span>
+                )}
+              </>
+            }
+            title={s.title}
+            meta={s.durationMs ? formatMs(s.durationMs).split(".")[0] : undefined}
+            status={<StatusBadge status={s.analysisStatus} />}
+            menu={[
+              { label: "Open", icon: FolderOpen, href: `/songs/${s.id}` },
+              s.analysisStatus === "ready" && { label: "Generate clips", icon: Scissors, href: `/make?song=${s.id}` },
+              archived
+                ? { label: "Restore song", icon: ArchiveRestore, onSelect: () => setArchived(s, false) }
+                : { label: "Archive song", icon: Archive, onSelect: () => setArchived(s, true) },
+            ]}
+          />
         ))}
         {!archived && (
           <label
             htmlFor="song-file"
-            className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-muted-foreground/50 bg-card p-4 text-center transition-colors hover:border-foreground"
+            className="flex aspect-video cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-muted-foreground/50 bg-card p-4 text-center transition-colors hover:border-foreground"
           >
             <Upload className="size-5" aria-hidden />
             <span className="text-sm font-semibold">{uploading ? "Uploading…" : "Upload song"}</span>

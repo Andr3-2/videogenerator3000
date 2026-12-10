@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { filterVideos, groupVideos, kindOf, songsIn, type VideoRow } from "./video-groups";
+import { filterVideos, groupVideos, kindOf, songsIn, summarize, type VideoRow } from "./video-groups";
 
 let n = 0;
 const row = (over: Partial<VideoRow>): VideoRow => ({
@@ -72,5 +72,33 @@ describe("video lists", () => {
       { id: "s1", title: "Apple" },
       { id: "s2", title: "Zebra" },
     ]);
+  });
+});
+
+describe("what a video entry shows", () => {
+  test("a batch: counts, its parts, the starred video's picture, only starred ones posted", () => {
+    const [item] = groupVideos([
+      row({ buildId: "bx", mode: "batch", startMs: 61_000, endMs: 70_900, partName: "Chorus" }),
+      row({ buildId: "bx", mode: "batch", startMs: 61_000, endMs: 70_900, partName: "Chorus", isFavourite: true, id: "star" }),
+      row({ buildId: "bx", mode: "batch", status: "running", progress: 0.4, createdAt: "2026-12-10T08:00:00Z" }),
+    ]);
+    const s = summarize(item);
+    assert.equal(s.kindLabel, "Batch of 3");
+    assert.equal(s.status, "2 of 3 ready");
+    assert.equal(s.part, "2 parts: Chorus");
+    assert.equal(s.thumbId, "star");
+    assert.deepEqual(s.postable.map((x) => x.id), ["star"]);
+    assert.equal(s.rendering, true);
+    assert.equal(s.createdAt, "2026-12-10T08:00:00Z", "the newest video's time");
+    assert.equal(s.href, "/batches/bx");
+  });
+
+  test("a single video: its part and status; posted only when ready", () => {
+    const s = summarize({ kind: "video", row: row({ id: "one", mode: "lyric", startMs: 0, endMs: 238_000, status: "running", progress: 0.25 }) });
+    assert.equal(s.kindLabel, "Lyric video");
+    assert.equal(s.part, "0:00.0 – 3:58.0");
+    assert.equal(s.status, "Rendering 25%");
+    assert.deepEqual(s.postable, []);
+    assert.equal(s.thumbId, null);
   });
 });

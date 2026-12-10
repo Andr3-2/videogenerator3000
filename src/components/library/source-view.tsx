@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Clapperboard, ExternalLink, Layers, MoreHorizontal, Pause, Play, RotateCcw, Scissors, Square, Trash2 } from "lucide-react";
+import { ArrowLeft, Clapperboard, ExternalLink, Layers, Pause, Play, RotateCcw, Scissors, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +17,8 @@ import { PlayerSurface } from "@/components/player-surface";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { formatMs } from "@/lib/utils";
 import { busy, ClipCard, OpenClipDialog, type Clip } from "./clip-library";
+import { CARD_GRID } from "@/components/ui/asset-card";
+import { ActionMenu } from "@/components/ui/menu";
 import { CutClip } from "./cut-clip";
 import { MoodPicker, type Mood } from "./mood-picker";
 import { PageSkeleton } from "@/components/ui/skeleton";
@@ -165,7 +167,7 @@ export function SourceView({ id }: { id: string }) {
       {total === 0 ? (
         ready && <p className="text-sm text-muted-foreground">No clips yet. Press Cut more clips to make some.</p>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
+        <ul className={CARD_GRID}>
           {source.clips.map((c) => (
             <li key={c.id}>
               <ClipCard
@@ -417,25 +419,11 @@ function AllMoods({ source, moods, onSaved }: { source: Source; moods: Mood[]; o
 
 /** ⋯ menu: delete the source, keeping its clips or not. */
 function SourceMenu({ source, onDeleted }: { source: Source; onDeleted: () => void }) {
-  const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [keep, setKeep] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyDelete, setBusyDelete] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const n = source.clips.length;
-
-  useEffect(() => {
-    if (!menu) return;
-    const onClick = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setMenu(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menu]);
 
   async function remove() {
     setBusyDelete(true);
@@ -448,27 +436,20 @@ function SourceMenu({ source, onDeleted }: { source: Source; onDeleted: () => vo
 
   return (
     <>
-      <div ref={box} className="relative">
-        <Button variant="outline" size="icon" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          <MoreHorizontal aria-hidden />
-        </Button>
-        {menu && (
-          <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-48 overflow-hidden rounded-md border bg-card py-1 shadow-md">
-            <button
-              role="menuitem"
-              type="button"
-              onClick={() => {
-                setMenu(false);
-                setKeep(true);
-                setConfirm(true);
-              }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
-            >
-              <Trash2 className="size-4" aria-hidden /> Delete source…
-            </button>
-          </div>
-        )}
-      </div>
+      <ActionMenu
+        outline
+        items={[
+          {
+            label: "Delete source…",
+            icon: Trash2,
+            destructive: true,
+            onSelect: () => {
+              setKeep(true);
+              setConfirm(true);
+            },
+          },
+        ]}
+      />
       {confirm && (
         <Dialog open onClose={() => setConfirm(false)} title="Delete this source?">
           <p className="text-sm">

@@ -4,6 +4,19 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.6 — 2026-12-10
+
+### New
+- Pick several clips in the Library to add or remove moods, or delete them together. Pick several videos on the Videos page to post or delete them together. Hover a card for its tick box; Shift-click selects a range.
+- Videos can be shown as cards (a frame from each video, playing while you hover) or as a list you can sort by any column. Posts can be shown as a table too.
+- Every card has a ⋯ menu in the same corner: generate clips from a song, generate a video from a clip, download or post a video, duplicate or delete a caption style.
+- Song cards show the song's waveform.
+
+### Changed
+- Songs, clips, caption styles and videos use the same card at the same width.
+- The Dashboard's table sorts by clicking a column heading (again to turn it round), with an Audience column; the sort stays in the address.
+- The ⋯ menus on the song, source and batch pages work from the keyboard.
+
 ## 0.8.5 — 2026-12-10
 
 ### Changed

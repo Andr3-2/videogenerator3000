@@ -1,10 +1,12 @@
 "use client";
 
-import { CalendarClock, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import { CalendarClock, ExternalLink, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { PostItem, type PostRow } from "./post-items";
+import { PostItem, shortWhen, type PostRow } from "./post-items";
+import { DataTable, ViewSwitch, useListView, useSortedRows, type Column } from "@/components/ui/data-table";
+import { SelectBox, SelectionBar, useSelection } from "@/components/ui/selection";
 import { BulkDatesDialog } from "./bulk-dates";
 import { BulkCaptionDialog } from "./bulk-caption";
 import { Button } from "@/components/ui/button";
@@ -42,8 +44,7 @@ export function PostsView() {
   const only = POST_PLATFORMS.find((p) => p === filters.platform) ?? null;
   const q = (filters.q ?? "").trim().toLowerCase();
   const [lists, setLists] = useState<Record<Tab, PostRow[]> | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [anchor, setAnchor] = useState<number | null>(null);
+  const [view, setView] = useListView("grid");
   const [dialog, setDialog] = useState<"dates" | "remove" | null>(null);
   const [captionFor, setCaptionFor] = useState<{ platform: PlatformId; posts: PostRow[]; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,15 +70,78 @@ export function PostsView() {
   const groups = useMemo(() => groupPosts(filtered), [filtered]);
   // The order on screen, for Shift-click ranges.
   const list = useMemo(() => groups.flatMap((g) => g.platforms.flatMap((pg) => pg.posts)), [groups]);
-  const editable = list.filter(isEditable);
-  // Only what's still on screen and can change counts (a post may have gone to Buffer since it was ticked).
-  const selected = editable.filter((p) => picked.has(p.id));
-  const allOn = editable.length > 0 && selected.length === editable.length;
   const canSelect = tab !== "sent";
+  const byId = useMemo(() => new Map(filtered.map((p) => [p.id, p])), [filtered]);
+  const columns: Column<PostRow>[] = [
+    {
+      key: "platform",
+      label: "Platform",
+      natural: "asc",
+      sortValue: (p) => PLATFORM_NAME[p.platform],
+      cell: (p) => (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span className="size-2.5 rounded-full" style={{ background: PLATFORM_COLOR[p.platform] }} aria-hidden /> {PLATFORM_NAME[p.platform]}
+        </span>
+      ),
+    },
+    {
+      key: "song",
+      label: "Video",
+      natural: "asc",
+      sortValue: (p) => p.songTitle,
+      cell: (p) =>
+        p.videoId ? (
+          <Link href={`/videos/${p.videoId}`} className="font-medium hover:underline">
+            {p.songTitle ?? "Untitled song"}
+            {p.videoIndex ? <span className="font-normal text-muted-foreground"> · video {p.videoIndex}</span> : null}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground">Deleted video</span>
+        ),
+    },
+    {
+      key: "when",
+      label: tab === "sent" ? "Posted" : "When",
+      natural: tab === "sent" ? "desc" : "asc",
+      sortValue: (p) => p.sentAt ?? p.scheduledAt,
+      cell: (p) => <span className="whitespace-nowrap tabular-nums">{shortWhen(p.sentAt ?? p.scheduledAt)}</span>,
+    },
+    {
+      key: "text",
+      label: "Caption",
+      natural: "asc",
+      sortValue: (p) => p.title ?? p.text,
+      cell: (p) => (
+        <span className="line-clamp-2 max-w-md text-muted-foreground" title={p.error ?? p.text ?? undefined}>
+          {p.status === "failed" ? <span className="text-red-700">{p.error ?? "Failed"}</span> : (p.title ?? p.text)}
+        </span>
+      ),
+    },
+    {
+      key: "open",
+      label: "Open post",
+      hideLabel: true,
+      align: "right",
+      cell: (p) =>
+        p.publicUrl ? (
+          <a href={p.publicUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs underline">
+            Open <ExternalLink className="size-3" aria-hidden />
+          </a>
+        ) : null,
+    },
+  ];
+  const { sorted, sort, onSort } = useSortedRows(filtered, columns, { key: "when", dir: tab === "sent" ? "desc" : "asc" });
+  // Shift-click ranges follow the order on screen.
+  const order = view === "list" ? sorted : list;
+  const sel = useSelection(
+    order.map((p) => p.id),
+    (id) => canSelect && isEditable(byId.get(id)!),
+  );
+  // Only what's still on screen and can change counts (a post may have gone to Buffer since it was ticked).
+  const selected = sel.picked.map((id) => byId.get(id)!);
 
   function clearSelection() {
-    setPicked(new Set());
-    setAnchor(null);
+    sel.clear();
   }
   function switchTab(t: Tab) {
     setFilters({ tab: t === "upcoming" ? null : t });
@@ -90,26 +154,6 @@ export function PostsView() {
   function clearFilters() {
     setFilters({ platform: null, q: null });
     clearSelection();
-  }
-  function pick(index: number, on: boolean, shift: boolean) {
-    const next = new Set(picked);
-    const [from, to] = shift && anchor !== null ? [Math.min(anchor, index), Math.max(anchor, index)] : [index, index];
-    for (const p of list.slice(from, to + 1)) {
-      if (!isEditable(p)) continue;
-      if (on) next.add(p.id);
-      else next.delete(p.id);
-    }
-    setPicked(next);
-    setAnchor(index);
-  }
-  /** Tick or untick a whole group's editable posts. */
-  function pickMany(posts: PostRow[], on: boolean) {
-    const next = new Set(picked);
-    for (const p of posts.filter(isEditable)) {
-      if (on) next.add(p.id);
-      else next.delete(p.id);
-    }
-    setPicked(next);
   }
   function done(title: string, description?: string) {
     toast({ title, description });
@@ -145,24 +189,19 @@ export function PostsView() {
   const groupBox = (posts: PostRow[], label: string) => {
     const mine = posts.filter(isEditable);
     if (!canSelect || !mine.length) return null;
-    const on = mine.filter((p) => picked.has(p.id)).length;
+    const on = mine.filter((p) => sel.isPicked(p.id)).length;
     return (
-      <input
-        type="checkbox"
-        aria-label={`Select ${label}`}
-        title={`Select ${label}`}
+      <SelectBox
+        label={`Select ${label}`}
         checked={on === mine.length}
-        ref={(el) => {
-          if (el) el.indeterminate = on > 0 && on < mine.length;
-        }}
-        onChange={() => pickMany(mine, on < mine.length)}
-        className="size-4 accent-primary"
+        indeterminate={on > 0 && on < mine.length}
+        onChange={() => sel.setSome(mine.map((p) => p.id), on < mine.length)}
       />
     );
   };
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-5">
+    <div className={cn("mx-auto flex flex-col gap-5", view === "list" ? "max-w-5xl" : "max-w-3xl")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">Posts</h1>
         <Link href="/calendar" className="text-sm underline">
@@ -190,7 +229,8 @@ export function PostsView() {
           ))}
         </div>
       </div>
-      <FilterBar active={!!only || !!q} onClear={clearFilters}>
+      <div className="flex flex-wrap items-start gap-3">
+      <FilterBar active={!!only || !!q} onClear={clearFilters} className="flex-1">
         <SearchField value={filters.q ?? ""} onChange={(v) => (setFilters({ q: v || null }), clearSelection())} label="Search posts" placeholder="Search song or caption" />
         <FilterGroup label="Platform">
           {[null, ...POST_PLATFORMS].map((p) => (
@@ -205,6 +245,8 @@ export function PostsView() {
           ))}
         </FilterGroup>
       </FilterBar>
+      <ViewSwitch value={view} onChange={setView} labels={{ grid: "Grouped", list: "Table" }} />
+      </div>
       {lists === null ? (
         <div className="flex flex-col gap-2" role="status" aria-label="Loading">
           <Skeleton className="h-16" />
@@ -223,57 +265,44 @@ export function PostsView() {
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          {editable.length > 0 && (
-            <div
-              className={cn(
-                "sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-2.5 py-1.5 text-sm shadow-sm backdrop-blur",
-                selected.length > 0 && "border-primary",
-              )}
-            >
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={allOn}
-                  ref={(el) => {
-                    if (el) el.indeterminate = selected.length > 0 && !allOn;
-                  }}
-                  onChange={() => setPicked(allOn ? new Set() : new Set(editable.map((p) => p.id)))}
-                  className="size-4 accent-primary"
-                />
-                {selected.length ? `${selected.length} selected` : "Select all"}
-              </label>
-              {selected.length > 0 ? (
-                <span className="ml-auto flex flex-wrap items-center gap-1">
-                  {tab === "failed" && (
-                    <Button size="sm" variant="outline" disabled={busy} onClick={retry}>
-                      <RotateCcw aria-hidden /> Try again
-                    </Button>
-                  )}
-                  {selectedPlatforms.length === 1 && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => setCaptionFor({ platform: selectedPlatforms[0], posts: selected, label: `${selected.length} selected` })}
-                    >
-                      <Pencil aria-hidden /> Edit {selectedPlatforms[0] === "youtube" ? "description" : "caption"}
-                    </Button>
-                  )}
-                  <Button size="sm" disabled={busy} onClick={() => setDialog("dates")}>
-                    <CalendarClock aria-hidden /> Change dates
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDialog("remove")}>
-                    <Trash2 aria-hidden /> Remove
-                  </Button>
-                  <Button size="icon" variant="ghost" className="size-8" aria-label="Clear selection" title="Clear selection" onClick={clearSelection}>
-                    <X aria-hidden />
-                  </Button>
-                </span>
-              ) : (
-                <span className="ml-auto text-xs text-muted-foreground">Tick posts to change them together. Shift-click selects a range.</span>
-              )}
-            </div>
-          )}
+          <SelectionBar sel={sel} what="posts">
+            {tab === "failed" && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={retry}>
+                <RotateCcw aria-hidden /> Try again
+              </Button>
+            )}
+            {selectedPlatforms.length === 1 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCaptionFor({ platform: selectedPlatforms[0], posts: selected, label: `${selected.length} selected` })}
+              >
+                <Pencil aria-hidden /> Edit {selectedPlatforms[0] === "youtube" ? "description" : "caption"}
+              </Button>
+            )}
+            <Button size="sm" disabled={busy} onClick={() => setDialog("dates")}>
+              <CalendarClock aria-hidden /> Change dates
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDialog("remove")}>
+              <Trash2 aria-hidden /> Remove
+            </Button>
+          </SelectionBar>
+          {view === "list" ? (
+            <DataTable
+              label="Posts"
+              rows={sorted}
+              columns={columns}
+              rowKey={(p) => p.id}
+              sort={sort}
+              onSort={onSort}
+              sel={canSelect ? sel : undefined}
+              selectable={isEditable}
+              rowLabel={(p) => `${p.songTitle ?? "post"} on ${PLATFORM_NAME[p.platform]}`}
+              minWidth={720}
+            />
+          ) : (
+            <>
           {groups.map((g) => {
             const label = groupLabel(g);
             const firstVideo = g.platforms[0]?.posts.find((p) => p.videoId)?.videoId;
@@ -320,7 +349,6 @@ export function PostsView() {
                         )}
                       </div>
                       {pg.posts.map((p) => {
-                        const i = list.indexOf(p);
                         return (
                           <PostItem
                             key={p.id}
@@ -328,8 +356,8 @@ export function PostsView() {
                             showVideo
                             showText
                             onChanged={load}
-                            selected={picked.has(p.id)}
-                            onSelect={canSelect ? (on, shift) => pick(i, on, shift) : undefined}
+                            selected={sel.isPicked(p.id)}
+                            onSelect={canSelect ? (on, shift) => sel.toggle(p.id, on, shift) : undefined}
                           />
                         );
                       })}
@@ -339,6 +367,8 @@ export function PostsView() {
               </section>
             );
           })}
+            </>
+          )}
         </div>
       )}
       {captionFor && (
