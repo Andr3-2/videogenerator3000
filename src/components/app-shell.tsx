@@ -10,6 +10,7 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { isRail, openPalette, openShortcuts, subscribeRail, toggleRail } from "@/components/shell/events";
 import { isActive, isFocusPage, NAV_GROUPS, navFor, type NavItem } from "@/components/shell/nav";
 import { ErrorDialog } from "@/components/shell/error-dialog";
+import { LeaveGuard } from "@/components/unsaved";
 import { ShortcutsDialog } from "@/components/shell/shortcuts";
 import { setupProgress, useAppStatus, type AppStatus } from "@/components/shell/status";
 import { StatusEffects } from "@/components/shell/status-effects";
@@ -43,6 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Suspense>
         <ErrorDialog />
         <VolumeMemory />
+        <LeaveGuard />
       </Suspense>
     </div>
   );

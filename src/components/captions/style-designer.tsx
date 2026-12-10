@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditableTitle } from "@/components/editable-title";
 import { Button } from "@/components/ui/button";
+import { useLeaveGuard } from "@/components/unsaved";
+import { useStable } from "@/lib/use-stable";
 import { Toggle } from "@/components/ui/toggle";
 import { Card, CardContent } from "@/components/ui/card";
 import { withDefaults, type CaptionSettings, type TextDecor } from "@/lib/caption-settings";
@@ -80,11 +82,15 @@ export function StyleDesigner({ id }: { id: string }) {
   const fontReady = useLoadedFont(font);
   const warnings = useMemo(() => (style && fontReady ? findOverlaps(source.words, style.settings, font) : []), [style, font, source, fontReady]);
 
+  // Leaving with unsaved settings (closing the tab, or a link in the app) asks first.
+  const dirty = !!style && JSON.stringify(style) !== saved;
+  const discardStyle = useStable(() => setStyle(JSON.parse(saved)));
+  useLeaveGuard(dirty, "the caption style", discardStyle);
+
   if (!style) {
     return <p className="text-sm text-muted-foreground">{message ?? "Loading caption style…"}</p>;
   }
 
-  const dirty = JSON.stringify(style) !== saved;
   const s = style.settings;
   const set = (patch: Partial<CaptionSettings>) => setStyle({ ...style, settings: { ...s, ...patch } });
 

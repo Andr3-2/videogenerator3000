@@ -4,6 +4,7 @@ import { Flag, FlagOff, Pause, Play } from "lucide-react";
 import { usePauseWhenHidden } from "@/lib/use-pause-when-hidden";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { arrowStep, HANDLE_CLASS, SELECTED_PART_CLASS } from "@/components/range-handle";
 import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
 import { fitView, ticksIn, type View } from "@/lib/timeline-view";
 import { CLIP_MAX_MS, CLIP_MIN_MS } from "@/lib/clip-framing";
@@ -130,7 +131,7 @@ export function TrimEditor({ clipId, lengthMs, value, onChange }: { clipId: stri
             <div key={ms} className="pointer-events-none absolute inset-y-0 border-l border-foreground/10" style={{ left: x(ms) }} aria-hidden />
           ))}
           <div
-            className="absolute inset-y-0 bg-primary/15 ring-2 ring-primary ring-inset"
+            className={cn("absolute inset-y-0", SELECTED_PART_CLASS)}
             style={{ left: x(value.start), width: `${(length / span) * 100}%` }}
           />
           {now >= view.from && now <= view.to && (
@@ -202,10 +203,7 @@ function Handle({
       aria-valuemax={Math.round(lengthMs / 1000)}
       aria-valuenow={Math.round(at / 1000)}
       aria-valuetext={t(at)}
-      className={cn(
-        "absolute top-1/2 z-10 h-10 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border-2 border-background bg-foreground shadow outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        !inView && "opacity-0",
-      )}
+      className={cn(HANDLE_CLASS, !inView && "opacity-0")}
       style={{ left: `${((Math.min(Math.max(at, view.from), view.to) - view.from) / span) * 100}%` }}
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -218,10 +216,8 @@ function Handle({
         onSet(view.from + ((e.clientX - r.left) / r.width) * span);
       }}
       onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        e.stopPropagation(); // not the dialog's previous / next clip
-        onSet(at + (e.shiftKey ? 1000 : 100) * (e.key === "ArrowLeft" ? -1 : 1));
+        const d = arrowStep(e); // stops the key: not the dialog's previous / next clip
+        if (d !== null) onSet(at + d);
       }}
     />
   );

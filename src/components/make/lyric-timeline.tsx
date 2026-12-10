@@ -1,7 +1,7 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
-import { AudioLines, Magnet, Play, Plus, Redo2, Scissors, Trash2, Undo2 } from "lucide-react";
+import { AudioLines, Magnet, Play, Plus, Scissors, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLoadedFont } from "@/components/captions/caption-preview";
 import { KaraokeLine, LyricsInSelection } from "@/components/karaoke-line";
@@ -11,10 +11,14 @@ import { coverage, lyricLines } from "@/lib/karaoke";
 import { SectionBar } from "@/components/section-bar";
 import type { SongSection } from "@/lib/song-sections";
 import { PlayerSurface } from "@/components/player-surface";
+import { arrowStep, HANDLE_CLASS } from "@/components/range-handle";
 import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
 import { fitView, follow, type View } from "@/lib/timeline-view";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
+import { UndoButtons, useUndoKeys } from "@/components/undo";
+import { UnsavedBar, useLeaveGuard } from "@/components/unsaved";
+import { useHistory } from "@/lib/use-history";
 import { CheckField } from "@/components/captions/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
@@ -92,6 +96,8 @@ export function LyricTimeline({
   const lyric = useMemo(() => lyricLines(shownWords ?? []), [shownWords]);
   const dirtyTiming = localWords !== null;
   useEffect(() => onDirtyTiming(dirtyTiming), [dirtyTiming, onDirtyTiming]);
+  const discardTiming = useCallback(() => setLocalWords(null), []);
+  useLeaveGuard(dirtyTiming, "the lyric timing", discardTiming);
   const [savingTiming, setSavingTiming] = useState(false);
   const peaks = useSongPeaks(song.id, "song");
   const [selection, setSelection] = useState<Selection>(null);
@@ -100,34 +106,23 @@ export function LyricTimeline({
   const [moveFollowing, setMoveFollowing] = useState(true);
 
   // ---------- Undo ----------
-  const [past, setPast] = useState<LyricDraft[]>([]);
-  const [future, setFuture] = useState<LyricDraft[]>([]);
+  const history = useHistory<LyricDraft>();
+  const root = useRef<HTMLDivElement>(null);
   /** A finished change: remembered for Undo. */
-  const commit = useCallback(
-    (next: LyricDraft, before: LyricDraft = draft) => {
-      setPast((p) => [...p.slice(-99), before]);
-      setFuture([]);
-      onDraft(next);
-    },
-    [draft, onDraft],
-  );
+  const commit = (next: LyricDraft, before: LyricDraft = draft) => {
+    history.record(before);
+    onDraft(next);
+  };
   const setPieces = (next: LyricPiece[]) => commit({ ...draft, pieces: next });
   function undo() {
-    const prev = past.at(-1);
-    if (!prev) return;
-    setPast(past.slice(0, -1));
-    setFuture([draft, ...future]);
-    onDraft(prev);
+    history.undo(draft, onDraft);
     setSelection(null);
   }
   function redo() {
-    const next = future[0];
-    if (!next) return;
-    setFuture(future.slice(1));
-    setPast([...past, draft]);
-    onDraft(next);
+    history.redo(draft, onDraft);
     setSelection(null);
   }
+  useUndoKeys(root, undo, redo);
 
   // ---------- The preview ----------
   const range = lyricRange(songMs, startMs, endMs);
@@ -251,6 +246,8 @@ export function LyricTimeline({
     drag.current = { kind, index, x0: e.clientX, before: draft, moved: false };
     setSelection({ kind: "piece", index });
   }
+  /** For the selected piece's handles (drawn in a loop of their own). */
+  const startEdgeDrag = useStable((e: React.PointerEvent, index: number, kind: "start" | "end") => startDrag(e, index, kind));
   // A mouse reports moves faster than the screen redraws: the latest is applied once per frame (and on release).
   const dragX = useRef<{ x: number; raf: number }>({ x: 0, raf: 0 });
   const lastDragged = useRef<LyricDraft | null>(null);
@@ -387,7 +384,7 @@ export function LyricTimeline({
   const selLine = selection?.kind === "line" ? lines.find((l) => l.lineIndex === selection.lineIndex) : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={root} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex flex-col items-center gap-2">
           <PlayerSurface target={playerRef} className="w-[270px] cursor-pointer overflow-hidden rounded-xl border bg-black shadow-sm">
@@ -479,17 +476,9 @@ export function LyricTimeline({
             </div>
           )}
           {dirtyTiming && (
-            <div className="mt-auto flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+            <UnsavedBar onDiscard={() => setLocalWords(null)} onSave={saveTiming} saving={savingTiming} saveLabel="Save timing" className="mt-auto">
               Lyric timing changed: it&apos;s the song&apos;s, so saving changes its other videos too.
-              <span className="ml-auto flex gap-1.5">
-                <Button size="sm" variant="ghost" onClick={() => setLocalWords(null)}>
-                  Undo timing
-                </Button>
-                <Button size="sm" disabled={savingTiming} onClick={saveTiming}>
-                  Save timing
-                </Button>
-              </span>
-            </div>
+            </UnsavedBar>
           )}
         </div>
       </div>
@@ -514,12 +503,7 @@ export function LyricTimeline({
           >
             {aligning ? <Spinner aria-hidden /> : <AudioLines aria-hidden />} {aligning ? "Listening…" : "Align by sound"}
           </Button>
-          <Button size="icon" variant="ghost" className="size-8" aria-label="Undo" title="Undo" disabled={!past.length} onClick={undo}>
-            <Undo2 aria-hidden />
-          </Button>
-          <Button size="icon" variant="ghost" className="size-8" aria-label="Redo" title="Redo" disabled={!future.length} onClick={redo}>
-            <Redo2 aria-hidden />
-          </Button>
+          <UndoButtons canUndo={history.canUndo} canRedo={history.canRedo} onUndo={undo} onRedo={redo} />
         </div>
 
         {alignError && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{alignError}</p>}
@@ -574,13 +558,24 @@ export function LyricTimeline({
                     tabIndex={0}
                     aria-label={`Piece ${i + 1}: song ${formatMs(p.atMs)} to ${formatMs(pieceEnd(p))}, footage from ${formatMs(p.footageMs)}`}
                     aria-pressed={selIndex === i}
-                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelection({ kind: "piece", index: i }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelection({ kind: "piece", index: i });
+                        return;
+                      }
+                      // ← / → move the piece in the song (Shift: 1 s).
+                      const d = arrowStep(e);
+                      if (d === null) return;
+                      setPieces(movePiece(pieces, i, p.atMs + d, songMs));
+                      setSelection({ kind: "piece", index: i });
+                    }}
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => startDrag(e, i, "move")}
                     className={cn(
                       "absolute inset-y-1 flex cursor-grab flex-col justify-center overflow-hidden rounded-md border-2 px-2 active:cursor-grabbing",
                       tint(i),
-                      selIndex === i && "ring-2 ring-foreground ring-offset-1 ring-offset-background",
+                      selIndex === i && "ring-2 ring-primary ring-offset-1 ring-offset-background",
                     )}
                     style={{ left: x(p.atMs), width: Math.max(x(p.lengthMs), 6) }}
                   >
@@ -590,6 +585,32 @@ export function LyricTimeline({
                     <span aria-hidden className="absolute inset-y-0 right-0 w-2 cursor-ew-resize" onPointerDown={(e) => startDrag(e, i, "end")} />
                   </div>
                 ))}
+                {/* The selected piece's handles: drag them, or focus one and use ← / → (Shift: 1 s) to trim. */}
+                {sel &&
+                  (["start", "end"] as const).map((edge) => {
+                    const at = edge === "start" ? sel.atMs : pieceEnd(sel);
+                    return (
+                      <span
+                        key={edge}
+                        role="slider"
+                        tabIndex={0}
+                        aria-label={`${edge === "start" ? "Start" : "End"} of piece ${selIndex + 1}`}
+                        aria-valuemin={0}
+                        aria-valuemax={Math.round(songMs / 1000)}
+                        aria-valuenow={Math.round(at / 1000)}
+                        aria-valuetext={formatMs(at)}
+                        className={HANDLE_CLASS}
+                        style={{ left: x(at) }}
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => startEdgeDrag(e, selIndex, edge)}
+                        onKeyDown={(e) => {
+                          const d = arrowStep(e);
+                          if (d === null) return;
+                          setPieces(edge === "start" ? trimStart(pieces, selIndex, sel.atMs + d, songMs) : trimEnd(pieces, selIndex, pieceEnd(sel) + d, songMs, footageMs));
+                        }}
+                      />
+                    );
+                  })}
               </div>
               {/* Song track */}
               <div className="relative h-14 cursor-pointer touch-none border-b" {...scrub}>
@@ -657,7 +678,7 @@ export function LyricTimeline({
         />
         <KaraokeLine lines={lyric} target={playerRef} offsetMs={startMs} durationMs={durationMs} className="border-t pt-3" />
         <p className="text-xs text-muted-foreground">
-          Drag a piece to move it in the song, its edges to trim it. Press and drag on the ruler or a track to move the playhead. The video runs from the first piece to the last; the shaded ends are left out.
+          Drag a piece to move it in the song, its edges to trim it (or focus it and use ← / →, Shift for 1 s). Press and drag on the ruler or a track to move the playhead. The video runs from the first piece to the last; the shaded ends are left out.
         </p>
       </div>
     </div>

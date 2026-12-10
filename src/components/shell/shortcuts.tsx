@@ -32,6 +32,9 @@ const SECTIONS: { title: string; rows: [string[], string][] }[] = [
       [["MOD", "Scroll"], "Zoom in or out around the pointer (or pinch)"],
       [["Scroll"], "Move along the timeline"],
       [["Drag"], "On the ruler or an empty track: move the playhead (the red line)"],
+      [["←", "→"], "On a focused handle or piece: move it 100 ms (with Shift: 1 s)"],
+      [["MOD", "Z"], "Undo (Generate video, sections, timing)"],
+      [["MOD", "Shift", "Z"], "Redo (or Ctrl + Y)"],
     ],
   },
   {

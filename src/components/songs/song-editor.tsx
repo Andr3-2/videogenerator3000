@@ -13,6 +13,8 @@ import { TimingEditor } from "@/components/songs/timing-editor";
 import { SongActions } from "@/components/songs/song-actions";
 import { SongVideos } from "@/components/songs/song-videos";
 import { Button } from "@/components/ui/button";
+import { UnsavedBar, useLeaveGuard } from "@/components/unsaved";
+import { useStable } from "@/lib/use-stable";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -97,13 +99,9 @@ export function SongEditor({ id }: { id: string }) {
     return () => clearTimeout(t);
   }, [load]);
 
-  // Closing or reloading the tab with unsaved lyrics: the browser asks first.
-  useEffect(() => {
-    if (!dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
+  // Leaving with unsaved lyrics (closing the tab, or a link in the app) asks first.
+  const discardOnLeave = useStable(() => discardLyrics());
+  useLeaveGuard(dirty, "the lyrics", discardOnLeave);
 
   // Poll while the analyzer works on this song (a whole analysis, or re-aligning one line).
   useEffect(() => {
@@ -349,20 +347,21 @@ export function SongEditor({ id }: { id: string }) {
                 }}
               />
               {dirty && !busy && (
-                <div className="flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
-                  <span className="min-w-0 flex-1">
-                    <strong>{importedFrom ? `Imported from ${importedFrom}: not saved yet.` : "Lyrics changed: not saved yet."}</strong>{" "}
-                    {song.words.length > 0
-                      ? "The song and its videos still use the old lyrics until you save them and analyse the song again (it times every word)."
-                      : "Save them, then analyse the song to time every word."}
-                  </span>
-                  <Button size="sm" variant="ghost" onClick={discardLyrics}>
-                    Discard
-                  </Button>
-                  <Button size="sm" disabled={!hasLyrics} onClick={() => run("analyze")}>
-                    <AudioLines aria-hidden /> Save and analyse
-                  </Button>
-                </div>
+                <UnsavedBar
+                  onDiscard={discardLyrics}
+                  onSave={() => run("analyze")}
+                  canSave={hasLyrics}
+                  saveLabel={
+                    <>
+                      <AudioLines aria-hidden /> Save and analyse
+                    </>
+                  }
+                >
+                  <strong>{importedFrom ? `Imported from ${importedFrom}: not saved yet.` : "Lyrics changed: not saved yet."}</strong>{" "}
+                  {song.words.length > 0
+                    ? "The song and its videos still use the old lyrics until you save them and analyse the song again (it times every word)."
+                    : "Save them, then analyse the song to time every word."}
+                </UnsavedBar>
               )}
               {fileTiming && !busy && (
                 <div className="flex flex-col gap-2 rounded-md border bg-secondary/40 px-3 py-2.5 text-sm">

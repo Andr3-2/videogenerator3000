@@ -2,6 +2,12 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.4): one look for the selected part, undo/redo, unsaved bar and leave guard
+
+- `range-handle.tsx` (`SELECTED_PART_CLASS`, `HANDLE_CLASS`, `arrowStep`), `undo-history.ts` (tested) + `useHistory`, `undo.tsx` (`useUndoKeys` skips typing targets and hidden pages, `UndoButtons`), `unsaved.tsx` (`useLeaveGuard`, `LeaveGuard` catches in-app link clicks in the capture phase, `UnsavedBar`). WaveSurfer handles live in its shadow DOM, so the cutter styles them and adds the slider role and keys itself.
+- The cutter's lint errors ("value cannot be modified", "accessed before declared") appeared once the compiler could analyse it: refs moved above the effects using them.
+- Checked in Edge with writes blocked: section rename undo/redo and the leave dialog; start handle 0:57.1 → 0:57.2 → 0:58.2; piece end Shift+← twice then Ctrl+Z / Ctrl+Shift+Z (one step per press); Play outside the part starts at 0:57.1.
+
 ## 10 Dec 2026 (v0.8.3): one picker for the Generate steps, one toggle, Calendar hydration fix
 
 - `AssetPicker` (song, video, caption styles; numbered when several), `Toggle` (modes), `CheckField` (the caption controls' form checkbox, renamed from `Toggle`), `FilterChip` for choosing moods and platforms.

@@ -4,6 +4,17 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.4 — 2026-12-10
+
+### New
+- Undo and Redo (buttons, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) in the song sections, the lyric timing editor and Generate video's timeline.
+- Generate clips has the same player bar as the rest of the app under the waveform (skip 5 s, play/pause, timeline, volume), plus "Start here" and "End here" to set the part from the playhead. Play starts at the part when the playhead is outside it.
+- The edges of a selected part can be nudged with ← / → after clicking them (Shift for bigger steps), in Generate clips, Generate video and the Library trimmer. In Generate video the selected piece has handles to drag its start and end.
+
+### Changed
+- Selected parts and their handles look the same in every timeline.
+- Unsaved changes show the same bar everywhere (sections, timing, lyrics) with Discard and Save, and leaving the page asks "Leave without saving?" instead of losing them. The caption designer asks too.
+
 ## 0.8.3 — 2026-12-10
 
 ### Changed

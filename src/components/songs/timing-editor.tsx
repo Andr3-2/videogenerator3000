@@ -11,9 +11,6 @@ import {
   Pause,
   Play,
   Plus,
-  RotateCcw,
-  Save,
-  Undo2,
   Wand2,
   ZoomIn,
 } from "lucide-react";
@@ -21,6 +18,9 @@ import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef,
 import { CheckField, Segmented } from "@/components/captions/controls";
 import { isTypingTarget } from "@/components/shell/events";
 import { Button } from "@/components/ui/button";
+import { UndoButtons } from "@/components/undo";
+import { UnsavedBar, useLeaveGuard } from "@/components/unsaved";
+import { emptyHistory, record, redoStep, undoKey, undoStep, type History } from "@/lib/undo-history";
 import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,7 +51,7 @@ import { cn, formatMs } from "@/lib/utils";
 // - Drag a word's block to move it, its edges to change its start or end; Shift-drag moves the rest of the line too.
 //   Arrow keys nudge the selected word (10 ms, Shift 100 ms).
 // - Re-align this line: the analyzer re-times the line within the stretch shown on the timeline.
-// Nothing is saved until Save; Undo (or Ctrl+Z) steps back.
+// Nothing is saved until Save; Undo (Ctrl+Z) steps back, Redo (Ctrl+Shift+Z) forward again.
 // The edits themselves are pure functions in src/lib/timing-ops.ts; this file holds the view, playhead, focus and wiring.
 
 export type { TimedWord };
@@ -131,7 +131,7 @@ export function TimingEditor({
 }) {
   const [draft, setDraft] = useState<TimedWord[]>(words);
   const [checked, setChecked] = useState<number[]>([]);
-  const [history, setHistory] = useState<{ draft: TimedWord[]; checked: number[] }[]>([]);
+  const [history, setHistory] = useState<History<{ draft: TimedWord[]; checked: number[] }>>(emptyHistory);
   const [line, setLine] = useState(() => {
     const remembered = rememberedLine(songId);
     return remembered !== undefined && words.some((w) => w.lineIndex === remembered)
@@ -177,7 +177,7 @@ export function TimingEditor({
 
   /** Record the state for Undo (the last 50 steps are kept); `d` when it's newer than this render's draft. */
   function pushUndo(d = draft) {
-    setHistory((h) => [...h.slice(-(UNDO_STEPS - 1)), { draft: d, checked }]);
+    setHistory((h) => record(h, { draft: d, checked }, UNDO_STEPS));
   }
   /** Record the current state for Undo, then apply a change. */
   function commit(next: TimedWord[], nextChecked = checked) {
@@ -186,12 +186,22 @@ export function TimingEditor({
     setChecked(nextChecked);
   }
   function undo() {
-    const last = history[history.length - 1];
-    if (!last) return;
-    setHistory((h) => h.slice(0, -1));
-    setDraft(last.draft);
-    setChecked(last.checked);
+    const step = undoStep(history, { draft, checked });
+    if (!step) return;
+    setHistory(step.history);
+    setDraft(step.value.draft);
+    setChecked(step.value.checked);
   }
+  function redo() {
+    const step = redoStep(history, { draft, checked });
+    if (!step) return;
+    setHistory(step.history);
+    setDraft(step.value.draft);
+    setChecked(step.value.checked);
+  }
+  const discardAll = useStable(() => commit(words.map((w) => ({ ...w })), []));
+  useLeaveGuard(dirty, "the lyric timing", discardAll);
+
 
   function selectLine(l: number, focusBar = false) {
     rememberLine(songId, l);
@@ -325,7 +335,8 @@ export function TimingEditor({
     setTap(null);
   }
 
-  // Keys: tapping (Space taps, Enter finishes, Esc cancels) wins over the page's play / pause; Ctrl+Z undoes.
+  // Keys: tapping (Space taps, Enter finishes, Esc cancels) wins over the page's play / pause; Ctrl+Z undoes and
+  // Ctrl+Shift+Z / Ctrl+Y redo (while this editor is on screen: Next keeps left pages mounted).
   // Listened to once; the handler always runs the latest code.
   const onKey = useStable((e: KeyboardEvent) => {
     const { tap: tp } = latest.current;
@@ -339,9 +350,11 @@ export function TimingEditor({
       }
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !isTypingTarget(e.target)) {
+    const which = undoKey(e);
+    if (which && !isTypingTarget(e.target) && (track.current?.checkVisibility?.() ?? true)) {
       e.preventDefault();
-      undo();
+      if (which === "undo") undo();
+      else redo();
     }
     if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !isTypingTarget(e.target)) {
       e.preventDefault();
@@ -477,28 +490,7 @@ export function TimingEditor({
                 Next to check <ChevronRight aria-hidden />
               </Button>
             )}
-            <Button variant="ghost" size="sm" onClick={undo} disabled={!history.length || !!tap} aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)">
-              <Undo2 aria-hidden />
-            </Button>
-            {dirty && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  commit(
-                    words.map((w) => ({ ...w })),
-                    [],
-                  )
-                }
-                disabled={!!tap || saving}
-                title="Go back to the saved timing"
-              >
-                <RotateCcw aria-hidden /> Discard
-              </Button>
-            )}
-            <Button size="sm" onClick={save} disabled={!dirty || saving || !!tap}>
-              <Save aria-hidden /> {saving ? "Saving…" : "Save timing"}
-            </Button>
+            <UndoButtons canUndo={history.past.length > 0} canRedo={history.future.length > 0} onUndo={undo} onRedo={redo} disabled={!!tap} />
           </div>
         </div>
         <CardDescription>
@@ -677,6 +669,11 @@ export function TimingEditor({
             <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">Re-align didn&apos;t work: {realign.error}</p>
           )}
         </div>
+        {dirty && !tap && (
+          <UnsavedBar onDiscard={discardAll} onSave={save} saving={saving} saveLabel="Save timing" className="lg:col-span-2">
+            Timing changed: not saved yet. Videos rendered from now on use it once saved; Discard goes back to the saved timing (Undo brings it back).
+          </UnsavedBar>
+        )}
       </CardContent>
     </Card>
   );

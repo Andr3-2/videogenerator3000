@@ -1,12 +1,14 @@
 "use client";
 
-import { Magnet, Pause, Play, Repeat } from "lucide-react";
+import { Flag, FlagOff, Magnet, Repeat } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onSpaceKey } from "@/components/player-surface";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
+import { MediaControls } from "@/components/media-controls";
+import { arrowStep, HANDLE_STYLE, SELECTED_PART_COLOR } from "@/components/range-handle";
 import { SectionBar } from "@/components/section-bar";
 import { TimelineOverview, useScrub, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
 import { fitView, ticksIn, type View } from "@/lib/timeline-view";
@@ -65,7 +67,10 @@ export function WaveformCutter({
   const ws = useRef<WaveSurfer | null>(null);
   const region = useRef<Region | null>(null);
   const [ready, setReady] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const media = useRef<HTMLMediaElement | null>(null);
+  // The view WaveSurfer shows now (for the ruler's red line, moved outside React), and Space's play / pause.
+  const shown = useRef<View>(view);
+  const togglePlayRef = useRef(() => {});
   const [loop, setLoop] = useState(true);
   const [snapOn, setSnapOn] = useState(true);
   const dark = useSyncExternalStore(subscribeTheme, isDark, () => false);
@@ -83,6 +88,21 @@ export function WaveformCutter({
   useEffect(() => {
     latest.current = value;
   }, [value]);
+
+  // A focused handle's ← / →: that edge moves (keeping at least 1 s), read through a ref by the listener.
+  const onArrow = useRef<(start: boolean, d: number) => void>(() => {});
+  useEffect(() => {
+    onArrow.current = (start, d) => {
+      const { startMs, endMs } = latest.current;
+      setPart(
+        region.current,
+        opts.current.onChange,
+        start
+          ? { startMs: Math.max(0, Math.min(startMs + d, endMs - 1000)), endMs }
+          : { startMs, endMs: Math.min(lengthMs || Infinity, Math.max(endMs + d, startMs + 1000)) },
+      );
+    };
+  });
 
   useEffect(() => {
     if (!container.current) return;
@@ -103,6 +123,7 @@ export function WaveformCutter({
       plugins: [regions],
     });
     ws.current = w;
+    media.current = w.getMediaElement();
     opts.current.onMedia?.(w.getMediaElement());
     // Its audio isn't on the page, so the app-wide volume memory can't reach it: the saved volume is set here.
     const saved = savedVolume();
@@ -112,11 +133,12 @@ export function WaveformCutter({
       const r = regions.addRegion({
         start: latest.current.startMs / 1000,
         end: latest.current.endMs / 1000,
-        color: "rgba(250, 204, 21, 0.25)",
+        color: SELECTED_PART_COLOR,
         drag: true,
         resize: true,
       });
       region.current = r;
+      styleRegion(r, (start, d) => onArrow.current(start, d));
       const ms = w.getDuration() * 1000;
       setLengthMs(ms);
       setView({ from: 0, to: ms });
@@ -155,9 +177,14 @@ export function WaveformCutter({
     regions.on("region-out", (r) => {
       if (opts.current.loop && w.isPlaying()) r.play();
     });
-    w.on("play", () => setPlaying(true));
-    w.on("pause", () => setPlaying(false));
+    // Playing starts in the part (the player bar's play, from wherever the playhead was).
+    w.on("play", () => {
+      const r = region.current;
+      const t = w.getCurrentTime();
+      if (r && (t < r.start - 0.05 || t >= r.end - 0.05)) w.setTime(r.start);
+    });
     return () => {
+      media.current = null;
       stopVolume();
       setReady(false);
       opts.current.onMedia?.(null);
@@ -177,7 +204,6 @@ export function WaveformCutter({
   }, [value.startMs, value.endMs]);
 
   // Show the view: as many pixels per second as fit it across, scrolled to its start.
-  const shown = useRef<View>(view);
   useEffect(() => {
     const w = ws.current;
     shown.current = view;
@@ -226,18 +252,25 @@ export function WaveformCutter({
       ),
     [],
   );
-  const togglePlayRef = useRef(() => {});
-  useEffect(() => {
-    togglePlayRef.current = togglePlay;
-  });
 
-  function togglePlay() {
-    const w = ws.current;
-    const r = region.current;
-    if (!w || !r) return;
-    if (w.isPlaying()) w.pause();
-    else r.play();
+  /** "Start here" / "End here": that edge of the part goes to the playhead (keeping at least 1 s). */
+  function setEdge(edge: "start" | "end") {
+    const ms = Math.round((ws.current?.getCurrentTime() ?? 0) * 1000);
+    const set = (next: Range) => setPart(region.current, onChange, next);
+    if (edge === "start") set({ startMs: Math.min(ms, Math.max(value.endMs - 1000, 0)), endMs: Math.max(value.endMs, ms + 1000) });
+    else set({ startMs: Math.min(value.startMs, Math.max(ms - 1000, 0)), endMs: Math.max(ms, value.startMs + 1000) });
   }
+
+  useEffect(() => {
+    togglePlayRef.current = () => {
+      const w = ws.current;
+      const r = region.current;
+      if (!w || !r) return;
+      if (w.isPlaying()) w.pause();
+      else r.play();
+    };
+  }, []);
+
 
   const span = Math.max(view.to - view.from, 1);
   const { step, ticks } = ticksIn(view);
@@ -279,8 +312,12 @@ export function WaveformCutter({
         </>
       )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Button onClick={togglePlay} disabled={!ready} aria-label={playing ? "Pause" : "Play the part"}>
-          {playing ? <Pause aria-hidden /> : <Play aria-hidden />} {playing ? "Pause" : "Play part"}
+        <MediaControls target={media} range={{ start: value.startMs, end: value.endMs }} volume className="w-full text-sm" />
+        <Button variant="outline" size="sm" disabled={!ready} onClick={() => setEdge("start")} title="Start the part where the playhead is">
+          <Flag aria-hidden /> Start here
+        </Button>
+        <Button variant="outline" size="sm" disabled={!ready} onClick={() => setEdge("end")} title="End the part where the playhead is">
+          <FlagOff aria-hidden /> End here
         </Button>
         <Toggle pressed={loop} onPressedChange={setLoop} title="Play the part over and over while you adjust it">
           <Repeat aria-hidden /> Loop
@@ -307,3 +344,31 @@ export function WaveformCutter({
   );
 }
 
+/**
+ * The part in the main colour with the app's handles (range-handle.tsx): WaveSurfer draws it in its own shadow DOM,
+ * so it's styled from here. Each handle takes the keyboard: ← / → move it 100 ms, Shift 1 s (`onArrow`).
+ */
+function styleRegion(r: Region, onArrow: (start: boolean, d: number) => void) {
+  const el = r.element;
+  if (!el) return;
+  el.style.boxShadow = "inset 0 0 0 2px var(--primary)";
+  el.querySelectorAll<HTMLElement>('[part~="region-handle"]').forEach((h) => {
+    const start = h.getAttribute("part")?.includes("left") ?? false;
+    Object.assign(h.style, HANDLE_STYLE, start ? { left: "-6px" } : { right: "-6px" });
+    h.tabIndex = 0;
+    h.setAttribute("role", "slider");
+    h.setAttribute("aria-label", start ? "Start of the part" : "End of the part");
+    h.addEventListener("focus", () => (h.style.outline = "2px solid var(--ring)"));
+    h.addEventListener("blur", () => (h.style.outline = "none"));
+    h.addEventListener("keydown", (e) => {
+      const d = arrowStep(e);
+      if (d !== null) onArrow(start, d);
+    });
+  });
+}
+
+/** A new part from the keyboard or the buttons (drags come through WaveSurfer's own events). */
+function setPart(region: Region | null, onChange: (r: Range) => void, next: Range) {
+  region?.setOptions({ start: next.startMs / 1000, end: next.endMs / 1000 });
+  onChange(next);
+}

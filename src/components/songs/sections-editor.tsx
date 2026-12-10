@@ -1,13 +1,16 @@
 "use client";
 
 import { Merge, Play, RotateCcw, Scissors } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { SECTION_COLOR, SectionBar } from "@/components/section-bar";
 import { refreshStatus } from "@/components/shell/status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
+import { UndoButtons, useUndoKeys } from "@/components/undo";
+import { UnsavedBar, useLeaveGuard } from "@/components/unsaved";
+import { useHistory } from "@/lib/use-history";
 import { mergeWithNext, moveEdge, renameSection, sectionAt, sectionKind, sectionsProblem, splitAt, type SongSection } from "@/lib/song-sections";
 import { useMediaFrames } from "@/lib/use-media-frames";
 import { cn, formatMs } from "@/lib/utils";
@@ -59,7 +62,19 @@ export function SectionsEditor({
   audio: React.RefObject<HTMLAudioElement | null>;
   onSaved: () => void;
 }) {
-  const [draft, setDraft] = useState<SongSection[] | null>(null);
+  const [draft, setDraftNow] = useState<SongSection[] | null>(null);
+  const history = useHistory<SongSection[] | null>();
+  const root = useRef<HTMLDivElement>(null);
+  /** A change, remembered for Undo; typing one name or dragging one edge counts as one step. */
+  const setDraft = (next: SongSection[], mergeKey?: string) => {
+    history.record(draft, mergeKey);
+    setDraftNow(next);
+  };
+  const undo = () => history.undo(draft, setDraftNow);
+  const redo = () => history.redo(draft, setDraftNow);
+  useUndoKeys(root, undo, redo);
+  const discard = useCallback(() => setDraftNow(null), []);
+  useLeaveGuard(draft !== null, "the song's sections", discard);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sections = draft ?? saved;
@@ -76,13 +91,15 @@ export function SectionsEditor({
     });
     setBusy(false);
     if (!res.ok) return setError((await res.json().catch(() => null))?.error ?? "Couldn't save the sections.");
-    setDraft(null);
+    setDraftNow(null);
+    history.clear();
     toast({ title: method === "PUT" ? "Sections saved" : "Back to the detected sections" });
     refreshStatus();
     onSaved();
   }
 
   return (
+    <div ref={root}>
     <Card>
       <CardHeader>
         <CardTitle>Sections</CardTitle>
@@ -97,7 +114,7 @@ export function SectionsEditor({
           sections={sections}
           durationMs={durationMs}
           onSection={(i) => playFrom(audio.current, sections[i].startMs)}
-          onEdge={(i, ms) => setDraft(moveEdge(sections, i, ms))}
+          onEdge={(i, ms) => setDraft(moveEdge(sections, i, ms), `edge:${i}`)}
           className="h-9"
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -109,7 +126,10 @@ export function SectionsEditor({
               <RotateCcw aria-hidden /> Use the detected sections
             </Button>
           )}
-          <span className="ml-auto text-xs text-muted-foreground">Drag the edges between sections on the bar to move them.</span>
+          <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+            Drag the edges between sections on the bar to move them.
+            <UndoButtons canUndo={history.canUndo} canRedo={history.canRedo} onUndo={undo} onRedo={redo} disabled={busy} />
+          </span>
         </div>
         <ol className="flex flex-col divide-y rounded-md border">
           {sections.map((s, i) => (
@@ -119,7 +139,7 @@ export function SectionsEditor({
                 aria-label={`Name of section ${i + 1}`}
                 value={s.label}
                 maxLength={40}
-                onChange={(e) => setDraft(renameSection(sections, i, e.target.value))}
+                onChange={(e) => setDraft(renameSection(sections, i, e.target.value), `name:${i}`)}
                 className="w-48"
               />
               <span className="text-sm tabular-nums text-muted-foreground">
@@ -145,16 +165,15 @@ export function SectionsEditor({
         </ol>
         {(error || problem) && <p className="text-sm text-red-700">{error ?? problem}</p>}
         {draft && (
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDraft(null)} disabled={busy}>
-              Discard
-            </Button>
-            <Button onClick={() => send("PUT")} disabled={busy || Boolean(problem)}>
-              {busy ? "Saving…" : "Save sections"}
-            </Button>
-          </div>
+          <UnsavedBar onDiscard={() => {
+              history.record(draft);
+              setDraftNow(null);
+            }} onSave={() => send("PUT")} saving={busy} canSave={!problem} saveLabel="Save sections">
+            Sections changed: not saved yet. Every timeline of the song keeps the saved ones until you save.
+          </UnsavedBar>
         )}
       </CardContent>
     </Card>
+    </div>
   );
 }
