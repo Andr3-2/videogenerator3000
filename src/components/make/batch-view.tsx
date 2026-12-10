@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OverlayControls, PlatformOverlay } from "@/components/captions/platform-overlay";
-import { Toggle } from "@/components/captions/controls";
+import { CheckField } from "@/components/captions/controls";
 import { PostDialog } from "@/components/posting/post-dialog";
 import { PostChips, type PostRow } from "@/components/posting/post-items";
 import { Badge } from "@/components/ui/badge";
@@ -283,7 +283,7 @@ export function BatchView({ id }: { id: string }) {
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <OverlayControls platform={platform} onPlatform={setPlatform} zones={zones} onZones={setZones} />
-        <Toggle label={`Starred only (${starred.length})`} checked={starredOnly} onChange={setStarredOnly} />
+        <CheckField label={`Starred only (${starred.length})`} checked={starredOnly} onChange={setStarredOnly} />
         <span className="ml-auto text-muted-foreground">Hover a video to play it. Star the ones worth {canPost ? "posting" : "keeping"}.</span>
       </div>
 

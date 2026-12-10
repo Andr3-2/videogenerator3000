@@ -8,6 +8,9 @@ import { localDate, PLATFORM_COLOR, PLATFORM_NAME, POST_PLATFORMS } from "@/lib/
 import { cn } from "@/lib/utils";
 import { PostItem, type PostRow } from "./post-items";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FilterChip, FilterGroup } from "@/components/ui/filters";
+import { useInBrowser } from "@/lib/use-in-browser";
+import { useUrlFilters } from "@/lib/use-url-filters";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -30,8 +33,14 @@ export function CalendarView() {
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const [posts, setPosts] = useState<PostRow[] | null>(null);
-  const [only, setOnly] = useState<PlatformId | null>(null);
+  // ?platform=…: kept in the address, like every list's filters.
+  const [filters, setFilters] = useUrlFilters(["platform"] as const);
+  const only: PlatformId | null = POST_PLATFORMS.find((p) => p === filters.platform) ?? null;
+  const setOnly = (p: PlatformId | null) => setFilters({ platform: p });
   const [day, setDay] = useState<string | null>(() => localDate(new Date()));
+  // Dates are written in the browser's language: only once in the browser (the server would write them in English).
+  const inBrowser = useInBrowser();
+  const dateText = (d: Date, o: Intl.DateTimeFormatOptions) => (inBrowser ? d.toLocaleDateString(undefined, o) : "");
   const days = gridDays(month);
   const from = days[0].toISOString();
   const to = new Date(days[41].getFullYear(), days[41].getMonth(), days[41].getDate() + 1).toISOString();
@@ -73,7 +82,7 @@ export function CalendarView() {
     <div className="mx-auto flex max-w-6xl flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold tracking-tight">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{dateText(month, { month: "long", year: "numeric" }) || " "}</h1>
           <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
             <ChevronLeft aria-hidden />
           </Button>
@@ -91,23 +100,18 @@ export function CalendarView() {
             Today
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Show platform">
+        <FilterGroup label="Platform">
           {[null, ...POST_PLATFORMS].map((p) => (
-            <button
+            <FilterChip
               key={p ?? "all"}
-              type="button"
-              aria-pressed={only === p}
+              active={only === p}
               onClick={() => setOnly(p)}
-              className={cn(
-                "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3",
-                only === p ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary",
-              )}
-            >
-              {p && <span className="size-2.5 rounded-full" style={{ background: PLATFORM_COLOR[p] }} aria-hidden />}
-              {p ? PLATFORM_NAME[p] : "All"}
-            </button>
+              label={p ? PLATFORM_NAME[p] : "All"}
+              dot={p ? PLATFORM_COLOR[p] : undefined}
+              count={posts ? posts.filter((x) => !p || x.platform === p).length : undefined}
+            />
           ))}
-        </div>
+        </FilterGroup>
       </div>
       <p className="text-sm text-muted-foreground">
         This view: {counts.scheduled} scheduled · {counts.sent} posted{counts.failed ? ` · ${counts.failed} failed` : ""}. Solid tags are scheduled, faded ones
@@ -134,7 +138,7 @@ export function CalendarView() {
                   type="button"
                   onClick={() => setDay(key)}
                   aria-pressed={day === key}
-                  aria-label={`${d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}: ${list.length} post${list.length === 1 ? "" : "s"}`}
+                  aria-label={`${dateText(d, { weekday: "long", day: "numeric", month: "long" })}: ${list.length} post${list.length === 1 ? "" : "s"}`}
                   className={cn(
                     "flex min-h-24 flex-col gap-1 border-b border-r p-1.5 text-left align-top hover:bg-secondary/50",
                     !inMonth && "bg-secondary/30 text-muted-foreground",
@@ -174,7 +178,7 @@ export function CalendarView() {
 
         <div className="flex min-w-[280px] flex-[1_1_300px] flex-col gap-2">
           <h2 className="font-semibold">
-            {day ? new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Pick a day"}
+            {day ? dateText(new Date(`${day}T12:00:00`), { weekday: "long", day: "numeric", month: "long" }) || " " : "Pick a day"}
           </h2>
           {posts === null ? (
             <Skeleton className="h-[28rem] w-full rounded-xl" />

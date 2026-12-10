@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 10 Dec 2026 (v0.8.3): one picker for the Generate steps, one toggle, Calendar hydration fix
+
+- `AssetPicker` (song, video, caption styles; numbered when several), `Toggle` (modes), `CheckField` (the caption controls' form checkbox, renamed from `Toggle`), `FilterChip` for choosing moods and platforms.
+- **Calendar opened the error dialog on load** (found in Edge while checking the chips): React #418, the server rendered "December 2026" and the browser "dezembro de 2026". Since 0.7.0 that reached the error dialog. `useInBrowser` writes those dates only after hydration; other date formatting in the app is on data fetched in the browser.
+
 ## 10 Dec 2026 (v0.8.2): one search and filter bar on every list
 
 - `SearchField`, `FilterBar`/`FilterGroup`/`FilterChip`/`NoMatches`, `useUrlFilters` (pure parts in `url-filters.ts`, tested; a page follows the address only on its own path, since Next keeps left pages mounted: checked in Edge, a Posts search didn't reach Songs). Videos lost its server-read search params. `filterVideos` takes a `query` (tested; the first version of the test failed because the test rows all had the style "Bold").

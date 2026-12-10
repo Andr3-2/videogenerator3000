@@ -15,6 +15,8 @@ import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { PLATFORMS } from "@/lib/platforms";
 import { renderBlocker } from "@/lib/render-ready";
 import { cn, formatMs } from "@/lib/utils";
+import { AssetPicker } from "@/components/asset-picker";
+import { FilterChip, FilterGroup } from "@/components/ui/filters";
 import { sampleWords } from "@/remotion/timeline";
 import type { ClipCut, Pacing } from "@/lib/cut-plan";
 import { BATCH_SIZES, type BatchSize } from "@/lib/batch";
@@ -556,40 +558,22 @@ export function MakeVideo({ songId }: { songId: string }) {
                   : "Pick one or more"}
             </span>
           </div>
-          {styles.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No caption styles yet.{" "}
-              <Link href="/captions" className="underline">
-                Make one first.
-              </Link>
-            </p>
-          ) : (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-              {styles.map((s) => {
-                const order = styleIds.indexOf(s.id);
-                return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      aria-pressed={order >= 0}
-                      onClick={() => setStyleIds(order >= 0 ? styleIds.filter((x) => x !== s.id) : [...styleIds, s.id])}
-                      className={cn("relative flex w-full flex-col gap-1.5 rounded-lg p-1 text-left", order >= 0 ? "ring-2 ring-primary" : "hover:bg-secondary")}
-                    >
-                      {order >= 0 && (
-                        <span className="absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">
-                          {styleIds.length > 1 ? order + 1 : <Check className="size-4" aria-hidden />}
-                        </span>
-                      )}
-                      <div className="overflow-hidden rounded-md bg-black">
-                        <StyleThumbnail words={sample} style={s.settings} font={fontOf(s)} />
-                      </div>
-                      <span className="px-1 text-sm font-medium">{s.name}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <AssetPicker
+            what="caption styles"
+            multiple
+            items={styles.map((s) => ({ id: s.id, name: s.name, thumb: <StyleThumbnail words={sample} style={s.settings} font={fontOf(s)} /> }))}
+            value={styleIds}
+            onPick={(id) => setStyleIds(styleIds.includes(id) ? styleIds.filter((x) => x !== id) : [...styleIds, id])}
+            minCard={150}
+            empty={
+              <>
+                No caption styles yet.{" "}
+                <Link href="/captions" className="underline">
+                  Make one first.
+                </Link>
+              </>
+            }
+          />
         </div>
       )}
 
@@ -734,23 +718,17 @@ export function MakeVideo({ songId }: { songId: string }) {
                     .
                   </p>
                 ) : (
-                  <div role="group" aria-label="Footage moods" className="flex flex-wrap gap-1.5">
+                  <FilterGroup label="Footage moods">
                     {moods.map((m) => (
-                      <button
+                      <FilterChip
                         key={m.id}
-                        type="button"
-                        aria-pressed={moodIds.includes(m.id)}
+                        active={moodIds.includes(m.id)}
                         onClick={() => setMoodIds(moodIds.includes(m.id) ? moodIds.filter((x) => x !== m.id) : [...moodIds, m.id])}
-                        className={cn(
-                          "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-sm",
-                          moodIds.includes(m.id) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary",
-                        )}
-                      >
-                        {m.name}
-                        <span className={cn("text-xs", moodIds.includes(m.id) ? "opacity-70" : "text-muted-foreground")}>{m.clips}</span>
-                      </button>
+                        label={m.name}
+                        count={m.clips}
+                      />
                     ))}
-                  </div>
+                  </FilterGroup>
                 )}
                 <FootageNote
                   moodIds={moodIds}

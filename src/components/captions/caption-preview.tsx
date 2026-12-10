@@ -10,7 +10,7 @@ import { MediaControls } from "@/components/media-controls";
 import { CaptionVideo, type ClipShot } from "@/remotion/caption-video";
 import { FRAME, sampleWords, type CaptionWord } from "@/remotion/timeline";
 import { PlayerSurface } from "@/components/player-surface";
-import { Toggle } from "./controls";
+import { CheckField } from "./controls";
 import { OverlayControls, PlatformOverlay } from "./platform-overlay";
 
 export type PreviewSource = { words: CaptionWord[]; audioSrc: string | null; audioStartMs: number; durationMs: number; clips?: ClipShot[] };
@@ -65,7 +65,7 @@ export function CaptionPreview({
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <OverlayControls platform={platform} onPlatform={setPlatform} zones={zones} onZones={setZones} />
-        <Toggle label="Light background" checked={background === "light"} onChange={(v) => setBackground(v ? "light" : "dark")} />
+        <CheckField label="Light background" checked={background === "light"} onChange={(v) => setBackground(v ? "light" : "dark")} />
       </div>
       <PlayerSurface
         target={playerRef}

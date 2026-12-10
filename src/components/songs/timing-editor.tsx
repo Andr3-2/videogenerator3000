@@ -18,7 +18,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Segmented } from "@/components/captions/controls";
+import { CheckField, Segmented } from "@/components/captions/controls";
 import { isTypingTarget } from "@/components/shell/events";
 import { Button } from "@/components/ui/button";
 import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
@@ -642,10 +642,9 @@ export function TimingEditor({
             <Button variant="ghost" size="sm" onClick={() => snapLine(1)} disabled={!!tap} title="Ctrl + → on the line bar">
               Next to following line <ArrowRightToLine aria-hidden />
             </Button>
-            <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm">
-              <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="size-4 accent-foreground" />
-              Bring later lines along
-            </label>
+            <span className="ml-auto">
+              <CheckField label="Bring later lines along" checked={follow} onChange={setFollow} />
+            </span>
             <p className="w-full text-xs text-muted-foreground">
               Play the song and press <kbd className="rounded border px-1 text-[10px]">L</kbd> as each line starts: the line moves there and the next line is
               selected, so one listen places them all. Then fix the words. A moved line pushes any line it runs into.

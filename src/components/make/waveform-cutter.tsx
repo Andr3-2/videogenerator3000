@@ -6,13 +6,14 @@ import { onSpaceKey } from "@/components/player-surface";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin, { type Region } from "wavesurfer.js/dist/plugins/regions.esm.js";
 import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 import { SectionBar } from "@/components/section-bar";
 import { TimelineOverview, useScrub, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
 import { fitView, ticksIn, type View } from "@/lib/timeline-view";
 import type { SongSection } from "@/lib/song-sections";
 import { cssVar, isDark, subscribeTheme } from "@/lib/theme";
 import { onVolumeSaved, savedVolume } from "@/lib/volume";
-import { cn, formatMs } from "@/lib/utils";
+import { formatMs } from "@/lib/utils";
 
 /** The waveform's colours from the current theme (a canvas can't read CSS variables itself). */
 const waveColors = () => ({ waveColor: cssVar("--muted-foreground"), progressColor: cssVar("--foreground"), cursorColor: cssVar("--destructive") });
@@ -281,8 +282,12 @@ export function WaveformCutter({
         <Button onClick={togglePlay} disabled={!ready} aria-label={playing ? "Pause" : "Play the part"}>
           {playing ? <Pause aria-hidden /> : <Play aria-hidden />} {playing ? "Pause" : "Play part"}
         </Button>
-        <ToggleChip on={loop} onClick={() => setLoop(!loop)} icon={<Repeat className="size-4" aria-hidden />} label="Loop" />
-        <ToggleChip on={snapOn} onClick={() => setSnapOn(!snapOn)} icon={<Magnet className="size-4" aria-hidden />} label="Snap to lines and beats" />
+        <Toggle pressed={loop} onPressedChange={setLoop} title="Play the part over and over while you adjust it">
+          <Repeat aria-hidden /> Loop
+        </Toggle>
+        <Toggle pressed={snapOn} onPressedChange={setSnapOn} title="Edges snap to lyric lines and downbeats">
+          <Magnet aria-hidden /> Snap
+        </Toggle>
       </div>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <div className="flex gap-1.5">
@@ -302,18 +307,3 @@ export function WaveformCutter({
   );
 }
 
-function ToggleChip({ on, onClick, icon, label }: { on: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-md border px-3 text-sm",
-        on ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground hover:bg-secondary",
-      )}
-    >
-      {icon} {label}
-    </button>
-  );
-}

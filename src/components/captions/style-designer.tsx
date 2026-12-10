@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditableTitle } from "@/components/editable-title";
 import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 import { Card, CardContent } from "@/components/ui/card";
 import { withDefaults, type CaptionSettings, type TextDecor } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { PLATFORMS } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 import { CaptionPreview, samplePreview, songPreview, useLoadedFont, type PreviewSource } from "./caption-preview";
-import { ColorField, Field, Segmented, Slider, Toggle } from "./controls";
+import { ColorField, Field, Segmented, Slider, CheckField } from "./controls";
 import { findOverlaps } from "./measure";
 import { toast } from "@/components/ui/toast";
 
@@ -291,7 +292,7 @@ export function StyleDesigner({ id }: { id: string }) {
                 />
                 <DecorButtons label="Text style" value={s} onChange={(d) => set(d)} />
                 <div className="flex flex-col gap-3 rounded-md border p-3">
-                  <Toggle label="Box behind words" checked={s.box.enabled} onChange={(enabled) => set({ box: { ...s.box, enabled } })} />
+                  <CheckField label="Box behind words" checked={s.box.enabled} onChange={(enabled) => set({ box: { ...s.box, enabled } })} />
                   {s.box.enabled && (
                     <>
                       <ColorField label="Box colour" value={s.box.color} onChange={(color) => set({ box: { ...s.box, color } })} />
@@ -369,7 +370,7 @@ export function StyleDesigner({ id }: { id: string }) {
                 <p className="text-sm text-muted-foreground">
                   Emphasis words are the ones you clicked (or wrote as <code>*word*</code>) in each song&apos;s lyrics. These settings decide how they look.
                 </p>
-                <Toggle label="Use emphasis" checked={s.emphasis.enabled} onChange={(enabled) => set({ emphasis: { ...s.emphasis, enabled } })} />
+                <CheckField label="Use emphasis" checked={s.emphasis.enabled} onChange={(enabled) => set({ emphasis: { ...s.emphasis, enabled } })} />
                 {!s.emphasis.enabled ? (
                   <p className="rounded-md bg-secondary px-3 py-2 text-sm">Off: emphasis words look exactly like the other words in this style.</p>
                 ) : (
@@ -384,7 +385,7 @@ export function StyleDesigner({ id }: { id: string }) {
                       format={(v) => `${v.toFixed(2)}×`}
                     />
                     <ColorField label="Colour" value={s.emphasis.color} onChange={(color) => set({ emphasis: { ...s.emphasis, color } })} />
-                    <Toggle label="Pop in when sung" checked={s.emphasis.pop} onChange={(pop) => set({ emphasis: { ...s.emphasis, pop } })} />
+                    <CheckField label="Pop in when sung" checked={s.emphasis.pop} onChange={(pop) => set({ emphasis: { ...s.emphasis, pop } })} />
                     <DecorButtons
                       label="Text style (on top of the other words')"
                       value={s.emphasis}
@@ -515,22 +516,11 @@ function DecorButtons({ label, value, onChange }: { label: string; value: TextDe
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-medium">{label}</span>
-      <div role="group" aria-label={label} className="inline-flex gap-0.5 self-start rounded-md border bg-card p-0.5">
+      <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
         {items.map(({ key, label: name, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={value[key]}
-            aria-label={name}
-            title={name}
-            onClick={() => onChange({ [key]: !value[key] })}
-            className={cn(
-              "flex min-h-9 items-center gap-1.5 rounded px-3 text-sm",
-              value[key] ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground hover:bg-secondary",
-            )}
-          >
-            <Icon className="size-4" aria-hidden /> {name}
-          </button>
+          <Toggle key={key} pressed={value[key]} onPressedChange={(on) => onChange({ [key]: on })}>
+            <Icon aria-hidden /> {name}
+          </Toggle>
         ))}
       </div>
     </div>

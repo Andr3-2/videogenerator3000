@@ -4,6 +4,16 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.8.3 — 2026-12-10
+
+### Changed
+- Picking a song, a video or caption styles in Generate clips and Generate video works the same everywhere: a search, tag chips for videos, and cards with a tick on the one picked (numbered when you pick several caption styles).
+- On/off switches look and work the same: Loop and Snap in Generate clips, Snap in Generate video, Bold/Italic/Underline in the caption designer.
+- Moods and platforms are chosen with the same chips as the filters; the Calendar's platform filter shows counts and stays in the address.
+
+### Fixed
+- Opening the Calendar no longer shows the "Something went wrong" window (the month name was written in English by the server and in your language by the browser).
+
 ## 0.8.2 — 2026-12-10
 
 ### New

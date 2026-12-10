@@ -14,6 +14,8 @@ import { PlayerSurface } from "@/components/player-surface";
 import { useScrub, TimelineOverview, useWheelZoom, ZoomBar } from "@/components/timeline-zoom";
 import { fitView, follow, type View } from "@/lib/timeline-view";
 import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
+import { CheckField } from "@/components/captions/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import type { CaptionFont, CaptionSettings } from "@/lib/caption-settings";
@@ -453,10 +455,7 @@ export function LyricTimeline({
                   <Play aria-hidden /> Play this line
                 </Button>
               </div>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={moveFollowing} onChange={(e) => setMoveFollowing(e.target.checked)} className="size-4 accent-primary" />
-                Move the lines after it too
-              </label>
+              <CheckField label="Move the lines after it too" checked={moveFollowing} onChange={setMoveFollowing} />
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -497,9 +496,9 @@ export function LyricTimeline({
 
       <div className="flex flex-col gap-2 rounded-xl border bg-card p-3">
         <div className="flex flex-wrap items-center gap-1.5 text-sm">
-          <Button size="sm" variant={snap ? "secondary" : "outline"} aria-pressed={snap} onClick={() => setSnap(!snap)} title="Edges snap to lyric lines, the playhead and other pieces">
+          <Toggle pressed={snap} onPressedChange={setSnap} title="Edges snap to lyric lines, the playhead and other pieces">
             <Magnet aria-hidden /> Snap
-          </Button>
+          </Toggle>
           <Button size="sm" variant="outline" onClick={split} disabled={atPlayhead < 0}>
             <Scissors aria-hidden /> Split at playhead
           </Button>

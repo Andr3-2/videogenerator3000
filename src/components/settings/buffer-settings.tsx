@@ -2,7 +2,7 @@
 
 import { Check, ExternalLink, KeyRound, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Toggle } from "@/components/captions/controls";
+import { CheckField } from "@/components/captions/controls";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -158,7 +158,7 @@ export function BufferSettings() {
                   </div>
                   {mine.length > 0 && (
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                      <Toggle label="On by default" checked={d.on} onChange={(on) => change(p, { on })} />
+                      <CheckField label="On by default" checked={d.on} onChange={(on) => change(p, { on })} />
                       <label className="flex items-center gap-2 text-sm">
                         <span className="text-muted-foreground">Schedule</span>
                         <select

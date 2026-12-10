@@ -1,8 +1,8 @@
 "use client";
 
 import { Plus, X } from "lucide-react";
+import { FilterChip } from "@/components/ui/filters";
 import { useId, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
 
 export type Mood = { id: string; name: string; isDefault?: boolean; clips?: number };
 
@@ -65,19 +65,7 @@ export function MoodPicker({
       </label>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pick moods">
         {moods.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            aria-pressed={selected.includes(m.id)}
-            onClick={() => toggle(m.id)}
-            className={cn(
-              "inline-flex min-h-8 items-center gap-1 rounded-full border px-3 text-sm",
-              selected.includes(m.id) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-secondary",
-            )}
-          >
-            {m.name}
-            {typeof m.clips === "number" && <span className={cn("text-xs", selected.includes(m.id) ? "opacity-70" : "text-muted-foreground")}>{m.clips}</span>}
-          </button>
+          <FilterChip key={m.id} active={selected.includes(m.id)} onClick={() => toggle(m.id)} label={m.name} count={typeof m.clips === "number" ? m.clips : undefined} />
         ))}
         {newNames.map((n) => (
           <span key={n} className="inline-flex min-h-8 items-center gap-1 rounded-full border border-primary bg-primary pl-3 pr-1 text-sm text-primary-foreground">

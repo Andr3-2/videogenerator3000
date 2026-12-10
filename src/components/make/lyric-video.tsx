@@ -15,8 +15,7 @@ import type { CaptionSettings } from "@/lib/caption-settings";
 import { FALLBACK_FONT, type FontInfo } from "@/lib/fonts";
 import { checkPieces, defaultPieces, footageSpan, lyricRange, piecesForVideo } from "@/lib/lyric-video";
 import { cn, formatMs } from "@/lib/utils";
-import { FilterBar, FilterChip, FilterGroup, NoMatches } from "@/components/ui/filters";
-import { SearchField } from "@/components/ui/search-field";
+import { AssetPicker } from "@/components/asset-picker";
 import { sampleWords } from "@/remotion/timeline";
 import { LyricTimeline, type LyricDraft } from "./lyric-timeline";
 import { SongPicker, type PickableSong } from "./song-picker";
@@ -306,73 +305,33 @@ function Section({ Icon, title, children }: { Icon: typeof Film; title: string; 
 
 /** The library's videos, found by name or by tag (a source counts the tags of the pieces cut from it). */
 function VideoPicker({ videos, moods, value, onChange }: { videos: Clip[]; moods: Mood[]; value: string | null; onChange: (id: string) => void }) {
-  const [query, setQuery] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  // Only tags some video has, most used first.
-  const used = moods
-    .map((m) => ({ ...m, count: videos.filter((v) => v.moodIds.includes(m.id)).length }))
-    .filter((m) => m.count > 0)
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  const q = query.trim().toLowerCase();
-  const shown = videos.filter((v) => (!q || (v.name ?? "untitled").toLowerCase().includes(q)) && tags.every((t) => v.moodIds.includes(t)));
-  const toggle = (id: string) => setTags((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
   const moodName = new Map(moods.map((m) => [m.id, m.name]));
   return (
-    <div className="flex flex-col gap-3">
-      <FilterBar
-        active={tags.length > 0 || !!q}
-        onClear={() => {
-          setTags([]);
-          setQuery("");
-        }}
-      >
-        <SearchField value={query} onChange={setQuery} label="Search videos by name" placeholder="Search by name" />
-        {used.length > 0 && (
-          <FilterGroup label="Tags (pick several)">
-            {used.map((m) => (
-              <FilterChip key={m.id} active={tags.includes(m.id)} onClick={() => toggle(m.id)} label={m.name} count={m.count} />
-            ))}
-          </FilterGroup>
-        )}
-      </FilterBar>
-      {shown.length === 0 ? (
-        <NoMatches
-          what="videos"
-          onClear={() => {
-            setTags([]);
-            setQuery("");
-          }}
-        />
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-3">
-          {shown.map((v) => (
-            <li key={v.id}>
-              <button type="button" aria-pressed={v.id === value} onClick={() => onChange(v.id)} className="group flex w-full flex-col gap-1 text-left text-xs">
-                <span
-                  className={cn(
-                    "relative block aspect-[9/16] overflow-hidden rounded-lg border bg-black",
-                    v.id === value ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : "group-hover:shadow-md",
-                  )}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/clips/${v.id}/thumb?v=${v.version}`} alt="" className="absolute inset-0 size-full object-cover" />
-                  <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1 text-[11px] tabular-nums text-white">{mmss(v.originalDurationMs ?? v.durationMs ?? 0)}</span>
-                </span>
-                <span className="truncate font-medium">{v.name ?? "Untitled"}</span>
-                {v.moodIds.length > 0 && (
-                  <span className="truncate text-[11px] text-muted-foreground">
-                    {v.moodIds
-                      .map((t) => moodName.get(t))
-                      .filter(Boolean)
-                      .join(", ")}
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <AssetPicker
+      what="videos"
+      items={videos.map((v) => ({
+        id: v.id,
+        name: v.name ?? "Untitled",
+        tags: v.moodIds,
+        meta:
+          v.moodIds
+            .map((t) => moodName.get(t))
+            .filter(Boolean)
+            .join(", ") || undefined,
+        thumb: (
+          <span className="relative block aspect-[9/16]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/clips/${v.id}/thumb?v=${v.version}`} alt="" className="absolute inset-0 size-full object-cover" />
+            <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[11px] tabular-nums text-white">{mmss(v.originalDurationMs ?? v.durationMs ?? 0)}</span>
+          </span>
+        ),
+      }))}
+      tags={moods}
+      value={value ? [value] : []}
+      onPick={onChange}
+      minCard={120}
+      empty="No videos in the library yet."
+    />
   );
 }
 
@@ -380,24 +339,26 @@ const Loading = () => <div className="h-24 animate-pulse rounded-lg bg-secondary
 
 function StylePicker({ styles, fonts, value, onChange }: { styles: Style[]; fonts: FontInfo[]; value: string | null; onChange: (id: string) => void }) {
   const words = useMemo(() => sampleWords(), []);
-  if (!styles.length) return <p className="text-sm text-muted-foreground">No caption styles yet: make one under Caption styles.</p>;
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
-      {styles.map((st) => (
-        <li key={st.id}>
-          <button type="button" aria-pressed={st.id === value} onClick={() => onChange(st.id)} className="group flex w-full flex-col gap-1.5 text-left text-sm">
-            <span
-              className={cn(
-                "relative block overflow-hidden rounded-lg border bg-black",
-                st.id === value ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : "group-hover:shadow-md",
-              )}
-            >
-              <StyleThumbnail words={words} style={st.settings} font={fonts.find((f) => f.id === st.fontId) ?? FALLBACK_FONT} />
-            </span>
-            <span className="truncate font-medium">{st.name}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <AssetPicker
+      what="caption styles"
+      items={styles.map((st) => ({
+        id: st.id,
+        name: st.name,
+        thumb: <StyleThumbnail words={words} style={st.settings} font={fonts.find((f) => f.id === st.fontId) ?? FALLBACK_FONT} />,
+      }))}
+      value={value ? [value] : []}
+      onPick={onChange}
+      minCard={150}
+      empty={
+        <>
+          No caption styles yet:{" "}
+          <Link href="/captions" className="underline underline-offset-2">
+            make one under Captions
+          </Link>
+          .
+        </>
+      }
+    />
   );
 }

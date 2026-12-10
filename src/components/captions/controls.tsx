@@ -128,7 +128,8 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   );
 }
 
-export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+/** A setting in a form: a checkbox with its label. (A mode on a toolbar uses Toggle, src/components/ui/toggle.tsx.) */
+export function CheckField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-primary" />

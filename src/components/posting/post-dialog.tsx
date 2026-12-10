@@ -3,7 +3,7 @@
 import { CalendarClock, Send } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Segmented, Toggle } from "@/components/captions/controls";
+import { Segmented, CheckField } from "@/components/captions/controls";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -199,7 +199,7 @@ export function PostDialog({
                       />
                     </label>
                     {chosen.some((p) => lastScheduled[p]) && (
-                      <Toggle label="Continue after posts already scheduled" checked={afterExisting} onChange={setAfterExisting} />
+                      <CheckField label="Continue after posts already scheduled" checked={afterExisting} onChange={setAfterExisting} />
                     )}
                   </div>
                   {chosen.map((p) => (

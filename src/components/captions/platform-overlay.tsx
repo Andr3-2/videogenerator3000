@@ -16,7 +16,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
-import { Toggle } from "@/components/captions/controls";
+import { CheckField } from "@/components/captions/controls";
 import { PLATFORMS, PLATFORM_IDS, type PlatformId } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 
@@ -205,7 +205,7 @@ export function OverlayControls({
           </button>
         ))}
       </div>
-      <Toggle label="Safe zones" checked={zones} onChange={onZones} />
+      <CheckField label="Safe zones" checked={zones} onChange={onZones} />
     </>
   );
 }
