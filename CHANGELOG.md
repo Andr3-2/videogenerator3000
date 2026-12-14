@@ -4,6 +4,11 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.9.1 — 2026-12-14
+
+### Fixed
+- YouTube posts failed with "The daily posting limit for this channel has been reached!". YouTube takes 2 posts on a channel in any 24 hours, so a post that would be one too many now waits until there's room and shows a note saying when it was moved from. A post Buffer still refuses for its daily limit (on any platform) is moved to the next free time instead of failing.
+
 ## 0.9.0 — 2026-12-10
 
 ### New

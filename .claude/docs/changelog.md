@@ -2,6 +2,11 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 14 Dec 2026 (v0.9.1): the channel's daily limit
+
+- Three YouTube posts (11–13 Dec) failed in Buffer with "The daily posting limit for this channel has been reached!". Asked Buffer for each post (`fetchPost`) and lined up every YouTube post of two weeks: the rule that fits all of them is 2 posts per channel in any rolling 24 h, refused tries not counting; the 18:00 + 22:00 schedule sat on the edge, so a few seconds of drift or a retry tipped it.
+- `src/lib/channel-limit.ts` (`nextFreeTime`, `isDailyLimitError`, tested): `sendDue` moves a due post to when the window has room (+10 min) with a note, and `followSent` moves a post Buffer refused for the limit instead of failing it. Checked live: "Home" (re-queued by hand) was moved to 22:10 with the note.
+
 ## 10 Dec 2026 (v0.9.0): Generate steps, align by sound, speed
 
 - **"Build settings are not valid":** `POST /api/builds` refused overlay warnings past its limit and non-integer ms. `src/lib/build-request.ts` (tested) rounds times, keeps the first 50 warnings (300 chars each), names the bad field and logs `[builds] refused`.

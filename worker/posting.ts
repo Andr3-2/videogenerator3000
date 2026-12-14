@@ -1,11 +1,13 @@
 // The scheduler: sends each post to Buffer when it's due, then follows it until Buffer says sent or failed.
 // It runs on a timer in the worker. Posts are rows in `posts`, so the calendar is simply a view of that table.
 // Each post goes out through its band's own Buffer account (key and channels); an archived band's posts wait.
-import { and, asc, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import { BufferRateLimit, fetchPost } from "../src/lib/buffer";
 import { explainBufferError, handOver, uploadStillNeeded, type HandOverOutcome, type SharedUpload } from "../src/lib/hand-over";
-import { withPostingDefaults, type PostingDefaults } from "../src/lib/posting";
+import { PLATFORM_NAME, withPostingDefaults, type PostingDefaults } from "../src/lib/posting";
+import { DAILY_LIMIT, isDailyLimitError, LIMIT_WINDOW_MS, limitNote, nextFreeTime } from "../src/lib/channel-limit";
+import type { PlatformId } from "../src/lib/platforms";
 import { isMissed, nextTry } from "../src/lib/post-retry";
 import { getBandSetting, listBands } from "../src/lib/bands";
 import { safeDataPath } from "../src/lib/storage";
@@ -89,6 +91,40 @@ export async function sweepHosted(now = new Date()) {
   if (stale.length) console.log(`[posting] removed ${stale.length} old upload${stale.length === 1 ? "" : "s"} from video hosting`);
 }
 
+// ---------- The channel's daily limit (src/lib/channel-limit.ts) ----------
+
+/** When the band's posts on a platform went out (or were handed over and aren't live yet) in the last 24 hours. */
+async function recentSends(bandId: string, platform: PlatformId, now: Date, exceptId: string) {
+  const rows = await db
+    .select({ sentAt: schema.posts.sentAt })
+    .from(schema.posts)
+    .where(
+      and(
+        eq(schema.posts.bandId, bandId),
+        eq(schema.posts.platform, platform),
+        ne(schema.posts.id, exceptId),
+        isNotNull(schema.posts.bufferPostId),
+        inArray(schema.posts.status, ["sending", "sent"]),
+        or(isNull(schema.posts.sentAt), gt(schema.posts.sentAt, new Date(now.getTime() - LIMIT_WINDOW_MS))),
+      ),
+    );
+  return rows.map((r) => r.sentAt ?? now);
+}
+
+/** Move a post to when its channel has room, with a note saying why. */
+async function moveForLimit(post: typeof schema.posts.$inferSelect, to: Date) {
+  const limit = DAILY_LIMIT[post.platform];
+  await setPost(post.id, {
+    status: "scheduled",
+    scheduledAt: to,
+    bufferPostId: null,
+    retryAfter: null,
+    tries: 0,
+    error: limitNote(PLATFORM_NAME[post.platform], post.scheduledAt, limit),
+  });
+  console.log(`[posting] ${post.id} moved to ${to.toISOString()} for the ${post.platform} daily limit`);
+}
+
 /** On start: posts that were being handed to Buffer when the worker stopped go back in line. */
 export async function recoverPosts() {
   await db
@@ -149,6 +185,13 @@ async function sendDue(now: Date) {
           : `Missed: it was due ${when} but the app wasn't running then. Pick a new time.`,
       });
       await releaseUpload(hosting, post.videoId);
+      continue;
+    }
+    // The channel's daily limit: wait for room instead of Buffer refusing it.
+    const limit = DAILY_LIMIT[post.platform];
+    const free = limit ? nextFreeTime(await recentSends(bandId, post.platform, now, post.id), now, limit) : null;
+    if (free) {
+      await moveForLimit(post, free);
       continue;
     }
     const video = post.videoId
@@ -220,6 +263,13 @@ async function followSent() {
         lastChecked.delete(post.id);
         await releaseUpload(hosting, post.videoId);
         console.log(`[posting] ${post.id} is live${b.externalLink ? `: ${b.externalLink}` : ""}`);
+      } else if (b.status === "error" && isDailyLimitError(b.error) && !isMissed(post.scheduledAt, new Date())) {
+        // Refused for the channel's daily limit: move it to when there's room instead of losing it.
+        const at = new Date();
+        const free = nextFreeTime(await recentSends(bandId, post.platform, at, post.id), at, DAILY_LIMIT[post.platform]);
+        lastChecked.delete(post.id);
+        await moveForLimit(post, free ?? new Date(at.getTime() + LIMIT_WINDOW_MS));
+        await releaseUpload(hosting, post.videoId);
       } else if (b.status === "error") {
         await setPost(post.id, { status: "failed", error: explainBufferError(b.error ?? "Buffer couldn't publish it.") });
         lastChecked.delete(post.id);
