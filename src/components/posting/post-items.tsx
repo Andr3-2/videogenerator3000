@@ -11,9 +11,11 @@ import { cn } from "@/lib/utils";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { hasLimit, LimitWarning, useChannelPosts } from "./limit-warning";
 
 export type PostRow = {
   id: string;
+  bandId?: string | null;
   platform: PlatformId;
   status: "scheduled" | "sending" | "sent" | "failed";
   scheduledAt: string;
@@ -89,6 +91,9 @@ export function PostItem({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editable = post.status === "scheduled" || post.status === "failed";
+  // The channel's other posts, for the daily-limit warning while picking a new time.
+  const channelPosts = useChannelPosts(post.bandId, moving !== null && hasLimit(post.platform));
+  const movedTo = moving ? new Date(moving) : null;
 
   async function patch(body: Record<string, unknown>) {
     setBusy(true);
@@ -228,6 +233,9 @@ export function PostItem({
             Cancel
           </Button>
         </form>
+      )}
+      {movedTo && !Number.isNaN(movedTo.getTime()) && hasLimit(post.platform) && (
+        <LimitWarning others={channelPosts} changed={[{ id: post.id, platform: post.platform, at: movedTo }]} />
       )}
       {post.error && post.status !== "sent" && (
         <p className={cn("text-xs", post.status === "failed" ? "text-red-800" : "text-amber-800")}>

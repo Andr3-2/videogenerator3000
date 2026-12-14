@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isDailyLimitError, LIMIT_MARGIN_MS, LIMIT_WINDOW_MS, limitNote, nextFreeTime } from "@/lib/channel-limit";
+import { isDailyLimitError, LIMIT_MARGIN_MS, LIMIT_WINDOW_MS, limitNote, newlyOverLimit, nextFreeTime, overLimit, type TimedPost } from "@/lib/channel-limit";
 
 const h = (n: number) => new Date(Date.UTC(2026, 11, 13) + n * 3600_000);
 
@@ -34,6 +34,26 @@ describe("channel daily limit", () => {
     assert.equal(limitNote("YouTube", h(22), 2, first), first);
     // Another problem's note (a failed try) is replaced.
     assert.notEqual(limitNote("YouTube", h(22), 2, "Couldn't reach Buffer."), "Couldn't reach Buffer.");
+  });
+
+  test("warns about the third YouTube post in 24 hours, not other platforms", () => {
+    const yt = (id: string, at: Date): TimedPost => ({ id, platform: "youtube", at });
+    // 18:00 and 22:00 every day fit: yesterday's 18:00 is exactly 24 hours old.
+    assert.deepEqual(overLimit([yt("a", h(-6)), yt("b", h(-2)), yt("c", h(18)), yt("d", h(22))]), []);
+    // A third the same day is over.
+    assert.deepEqual(overLimit([yt("a", h(18)), yt("b", h(22)), yt("c", h(23))]).map((p) => p.id), ["c"]);
+    // An over post waits, so it doesn't push out the next day's posts.
+    assert.deepEqual(overLimit([yt("a", h(18)), yt("b", h(19)), yt("c", h(20)), yt("d", h(42.5))]).map((p) => p.id), ["c"]);
+    assert.deepEqual(overLimit([1, 2, 3].map((n) => ({ id: String(n), platform: "instagram" as const, at: h(n) }))), []);
+  });
+
+  test("a warning names only what the change makes over, not crowding already there", () => {
+    const yt = (id: string, at: Date): TimedPost => ({ id, platform: "youtube", at });
+    const crowded = [yt("a", h(16)), yt("b", h(17)), yt("c", h(18))]; // c is over already
+    assert.deepEqual(newlyOverLimit(crowded, [yt("m", h(100))]), []);
+    assert.deepEqual(newlyOverLimit(crowded, [yt("m", h(19))]).map((p) => p.id), ["m"]);
+    // Moving a post earlier can push a later one over: that one is named.
+    assert.deepEqual(newlyOverLimit([yt("a", h(16)), yt("b", h(20)), yt("m", h(60))], [yt("m", h(10))]).map((p) => p.id), ["b"]);
   });
 
   test("recognises Buffer's refusal", () => {

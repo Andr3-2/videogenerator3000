@@ -4,6 +4,11 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.9.3 — 2026-12-14
+
+### New
+- Scheduling warns when YouTube posts would go over 2 in 24 hours: in the Post dialog, Change dates and a post's Move. It names the posts that would wait and go out later; you can still save.
+
 ## 0.9.2 — 2026-12-14
 
 ### Fixed

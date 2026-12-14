@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { refreshStatus } from "@/components/shell/status";
 import { toast } from "@/components/ui/toast";
 import { Select } from "@/components/ui/select";
+import { hasLimit, LimitWarning, useChannelPosts } from "./limit-warning";
 
 export type PostableVideo = { id: string; index: number };
 type Settings = { band: { id: string; name: string; postText: string | null } | null; key: string | null; defaults: PostingDefaults };
@@ -99,6 +100,10 @@ export function PostDialog({
     }
     plan[p] = scheduleTimes(sorted.length, from, r.time, r.everyDays);
   }
+
+  // The channels' daily limit: the band's posts so far, with these new ones.
+  const channelPosts = useChannelPosts(settings?.band?.id, settings !== null && chosen.some(hasLimit));
+  const newPosts = chosen.flatMap((p) => (plan[p] ?? []).map((at, i) => ({ id: `new-${p}-${i}`, platform: p, at })));
 
   const count = chosen.length * sorted.length;
   const tooLong = chosen.some((p) => captions[p].length > CAPTION_LIMITS[p]);
@@ -279,6 +284,7 @@ export function PostDialog({
             </>
           )}
 
+          {chosen.length > 0 && <LimitWarning others={channelPosts} changed={newPosts} />}
           <p className="text-xs text-muted-foreground">
             The app hands each post to Buffer at its time, so this PC and the app need to be running then. A post that couldn&apos;t go out within 12 hours is
             marked missed, and you can pick a new time on the calendar.

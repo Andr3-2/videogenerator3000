@@ -6,6 +6,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { changeTimes, EVERY_DAYS, everyLabel, localDate, PLATFORM_COLOR, PLATFORM_NAME, type DateChange } from "@/lib/posting";
 import { cn } from "@/lib/utils";
 import { shortWhen, type PostRow } from "./post-items";
+import { hasLimit, LimitWarning, useChannelPosts } from "./limit-warning";
 import { Select } from "@/components/ui/select";
 
 type Kind = DateChange["kind"];
@@ -50,6 +51,9 @@ export function BulkDatesDialog({ posts, onClose, onSaved }: { posts: PostRow[];
   const rows = [...posts].sort((a, b) => (times.get(a.id)?.getTime() ?? 0) - (times.get(b.id)?.getTime() ?? 0));
   const past = rows.filter((p) => (times.get(p.id)?.getTime() ?? 0) < now.getTime() + 60_000).length;
   const nothing = change?.kind === "shift" && change.days === 0 && change.hours === 0;
+  // The channels' daily limit: the band's other posts, with these at their new times.
+  const channelPosts = useChannelPosts(posts[0].bandId, posts.some((p) => hasLimit(p.platform)));
+  const changed = posts.flatMap((p) => (times.get(p.id) ? [{ id: p.id, platform: p.platform, at: times.get(p.id)! }] : []));
 
   async function save() {
     setBusy(true);
@@ -185,6 +189,7 @@ export function BulkDatesDialog({ posts, onClose, onSaved }: { posts: PostRow[];
           {past === 1 ? "One post would" : `${past} posts would`} land in the past. Pick a later time{kind === "shift" ? " or move them less" : ""}.
         </p>
       )}
+      {past === 0 && <LimitWarning others={channelPosts} changed={changed} />}
       {error && <p className="text-sm text-red-800">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>

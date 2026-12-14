@@ -2,6 +2,10 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 14 Dec 2026 (v0.9.3): warn before going over the daily limit
+
+- `overLimit` / `newlyOverLimit` (`channel-limit.ts`, tested: the daily 18:00 + 22:00 fits, a waiting post doesn't take a place, moving earlier can push a later one over) and `LimitWarning` + `useChannelPosts` (`posting/limit-warning.tsx`) in the post dialog, Change dates and Move. `/api/posts` rows carry `bandId`. A first version listed crowding already there (the two posts the worker had moved), so it names only what the change causes. Checked in Edge (writes blocked): Move to 15 Dec 23:00 warns, 20 Dec 12:00 doesn't.
+
 ## 14 Dec 2026 (v0.9.2): the first "Moved from" note stays
 
 - `limitNote` keeps an earlier "Moved from …" note (tested), so a post moved twice still names its planned time; the two posts moved twice overnight had their notes corrected in the database (18:00 and 22:00 on 13 Dec).

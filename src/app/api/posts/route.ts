@@ -28,6 +28,7 @@ export async function GET(request: Request) {
   const rows = await db
     .select({
       id: schema.posts.id,
+      bandId: schema.posts.bandId,
       platform: schema.posts.platform,
       status: schema.posts.status,
       scheduledAt: schema.posts.scheduledAt,

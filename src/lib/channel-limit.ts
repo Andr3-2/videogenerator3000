@@ -30,6 +30,36 @@ export function nextFreeTime(sent: Date[], now: Date, limit?: number): Date | nu
 
 const MOVED = "Moved from ";
 
+export type TimedPost = { id: string; platform: PlatformId; at: Date };
+
+/**
+ * The posts that would be over their channel's limit, as the worker would find them: in time order, a post with
+ * `limit` posts already in the 24 hours before it is over (and waits, so it doesn't take a place itself).
+ */
+export function overLimit(posts: TimedPost[]): TimedPost[] {
+  const over: TimedPost[] = [];
+  for (const [platform, limit] of Object.entries(DAILY_LIMIT) as [PlatformId, number][]) {
+    const kept: number[] = [];
+    for (const p of posts.filter((p) => p.platform === platform).sort((a, b) => a.at.getTime() - b.at.getTime())) {
+      const t = p.at.getTime();
+      if (kept.filter((k) => k > t - LIMIT_WINDOW_MS).length >= limit) over.push(p);
+      else kept.push(t);
+    }
+  }
+  return over;
+}
+
+/**
+ * The posts a change makes over the limit: over with `changed` among `others`, but not with `others` alone. So a
+ * warning names what this scheduling causes, not crowding that was already there.
+ */
+export function newlyOverLimit(others: TimedPost[], changed: TimedPost[]): TimedPost[] {
+  const ids = new Set(changed.map((p) => p.id));
+  const base = others.filter((p) => !ids.has(p.id));
+  const before = new Set(overLimit(base).map((p) => p.id));
+  return overLimit([...base, ...changed]).filter((p) => !before.has(p.id));
+}
+
 /** The note on a post moved for the limit. A post moved again keeps its first note, so it names the time that was planned. */
 export function limitNote(platformName: string, from: Date, limit: number | undefined, previous?: string | null) {
   if (previous?.startsWith(MOVED)) return previous;
