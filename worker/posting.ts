@@ -120,7 +120,7 @@ async function moveForLimit(post: typeof schema.posts.$inferSelect, to: Date) {
     bufferPostId: null,
     retryAfter: null,
     tries: 0,
-    error: limitNote(PLATFORM_NAME[post.platform], post.scheduledAt, limit),
+    error: limitNote(PLATFORM_NAME[post.platform], post.scheduledAt, limit, post.error),
   });
   console.log(`[posting] ${post.id} moved to ${to.toISOString()} for the ${post.platform} daily limit`);
 }

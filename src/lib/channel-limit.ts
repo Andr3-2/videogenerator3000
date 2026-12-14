@@ -28,9 +28,12 @@ export function nextFreeTime(sent: Date[], now: Date, limit?: number): Date | nu
   return new Date(Math.max(drop + LIMIT_WINDOW_MS + LIMIT_MARGIN_MS, now.getTime() + LIMIT_MARGIN_MS));
 }
 
-/** The note on a post moved for the limit. */
-export function limitNote(platformName: string, from: Date, limit: number | undefined) {
+const MOVED = "Moved from ";
+
+/** The note on a post moved for the limit. A post moved again keeps its first note, so it names the time that was planned. */
+export function limitNote(platformName: string, from: Date, limit: number | undefined, previous?: string | null) {
+  if (previous?.startsWith(MOVED)) return previous;
   const when = from.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const rule = limit ? `${platformName} takes ${limit} posts on this channel in 24 hours` : `${platformName}'s daily posting limit for this channel was reached`;
-  return `Moved from ${when}: ${rule}, so it goes out when there's room.`;
+  return `${MOVED}${when}: ${rule}, so it goes out when there's room.`;
 }

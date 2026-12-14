@@ -4,6 +4,11 @@ What changed in each version, newest first. The app shows this in "What's new" (
 and compares it with GitHub's copy to say when an update is out. Each release: a `## <version> — <date>` heading,
 then one `- ` line per change, written for the person using the app. Bump `version` in package.json to match.
 
+## 0.9.2 — 2026-12-14
+
+### Fixed
+- A post moved more than once for YouTube's daily limit said it was moved from its previous new time; it now names the time you planned.
+
 ## 0.9.1 — 2026-12-14
 
 ### Fixed

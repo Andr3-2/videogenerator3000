@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isDailyLimitError, LIMIT_MARGIN_MS, LIMIT_WINDOW_MS, nextFreeTime } from "@/lib/channel-limit";
+import { isDailyLimitError, LIMIT_MARGIN_MS, LIMIT_WINDOW_MS, limitNote, nextFreeTime } from "@/lib/channel-limit";
 
 const h = (n: number) => new Date(Date.UTC(2026, 11, 13) + n * 3600_000);
 
@@ -26,6 +26,14 @@ describe("channel daily limit", () => {
     assert.equal(at?.getTime(), h(-8).getTime() + LIMIT_WINDOW_MS + LIMIT_MARGIN_MS);
     // Refused with nothing in the window: try again shortly.
     assert.equal(nextFreeTime([], h(0))?.getTime(), h(0).getTime() + LIMIT_MARGIN_MS);
+  });
+
+  test("a post moved again keeps the note with the time that was planned", () => {
+    const first = limitNote("YouTube", h(18), 2);
+    assert.match(first, /^Moved from .*YouTube takes 2 posts on this channel in 24 hours/);
+    assert.equal(limitNote("YouTube", h(22), 2, first), first);
+    // Another problem's note (a failed try) is replaced.
+    assert.notEqual(limitNote("YouTube", h(22), 2, "Couldn't reach Buffer."), "Couldn't reach Buffer.");
   });
 
   test("recognises Buffer's refusal", () => {

@@ -2,6 +2,10 @@
 
 Fixes, and how things were tested, in the order they were made. What the app does now and how it works is in [Build status](build-status.md).
 
+## 14 Dec 2026 (v0.9.2): the first "Moved from" note stays
+
+- `limitNote` keeps an earlier "Moved from …" note (tested), so a post moved twice still names its planned time; the two posts moved twice overnight had their notes corrected in the database (18:00 and 22:00 on 13 Dec).
+
 ## 14 Dec 2026 (v0.9.1): the channel's daily limit
 
 - Three YouTube posts (11–13 Dec) failed in Buffer with "The daily posting limit for this channel has been reached!". Asked Buffer for each post (`fetchPost`) and lined up every YouTube post of two weeks: the rule that fits all of them is 2 posts per channel in any rolling 24 h, refused tries not counting; the 18:00 + 22:00 schedule sat on the edge, so a few seconds of drift or a retry tipped it.
